@@ -1,6 +1,6 @@
 // Прогресс: хранится в браузере и, если доступно, в базе страницы (одинаковый на телефоне и компьютере).
 const KEY = 'forpost-v1', GAPS = [0, 1, 3, 7, 16, 35, 90];
-const blank = () => ({ v: 1, cards: {}, drills: {}, days: {}, fav: {}, set: { t: 0, pieces: 'cburnett', board: 'green', sound: true, level: 2 }, reset: 0 });
+const blank = () => ({ v: 1, cards: {}, drills: {}, quiz: {}, days: {}, fav: {}, set: { t: 0, pieces: 'cburnett', board: 'green', sound: true, level: 2, coach: true, auto: false, rate: 1, voice: '' }, reset: 0 });
 export let S = blank();
 try { const j = JSON.parse(localStorage.getItem(KEY)); if (j?.v === 1) S = { ...blank(), ...j, set: { ...blank().set, ...j.set } }; } catch { }
 
@@ -12,7 +12,7 @@ const ping = () => subs.forEach(f => f());
 
 function merge(a, b) { // по каждой записи побеждает более поздняя
   const r = blank(); r.reset = Math.max(a.reset || 0, b.reset || 0);
-  for (const k of ['cards', 'drills', 'fav']) for (const s of [a, b]) for (const [id, x] of Object.entries(s[k] || {})) if (x.t > r.reset && (!r[k][id] || x.t > r[k][id].t)) r[k][id] = x;
+  for (const k of ['cards', 'drills', 'fav', 'quiz']) for (const s of [a, b]) for (const [id, x] of Object.entries(s[k] || {})) if (x.t > r.reset && (!r[k][id] || x.t > r[k][id].t)) r[k][id] = x;
   for (const s of [a, b]) if (s.reset === r.reset) for (const [d, n] of Object.entries(s.days || {})) r.days[d] = Math.max(r.days[d] || 0, n);
   r.set = { ...r.set, ...((b.set?.t || 0) > (a.set?.t || 0) ? b.set : a.set) }; return r;
 }
@@ -43,6 +43,7 @@ export function grade(o, l, errors) { // errors: число ошибок и по
   S.cards[id] = { box, due, runs: (c.runs || 0) + 1, t: Date.now() }; mark(); save(); return S.cards[id];
 }
 export function drillDone(id, ok) { const d = S.drills[id] || { ok: 0, tries: 0 }; S.drills[id] = { ok: d.ok + (ok ? 1 : 0), tries: d.tries + 1, t: Date.now() }; if (ok) mark(); save(); }
+export function quizDone(k, ok) { const q = S.quiz[k] || { ok: 0, no: 0 }; S.quiz[k] = { ok: q.ok + (ok ? 1 : 0), no: q.no + (ok ? 0 : 1), last: ok, t: Date.now() }; mark(); save(); }
 export function toggleFav(id) { const on = !S.fav[id]?.on; S.fav[id] = { on, t: Date.now() }; save(); return on; }
 export const isFav = id => !!S.fav[id]?.on;
 export function setting(k, v) { S.set[k] = v; S.set.t = Date.now(); save(); }

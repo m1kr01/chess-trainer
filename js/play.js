@@ -4,6 +4,7 @@ import { Board, Chess, arrows, pvText } from './board.js';
 import { S, drillDone } from './store.js';
 import { think, stop, warm, LEVELS } from './engine.js';
 import { kpk } from './kpk.js';
+import { coach, autoRead } from './coach.js';
 import { go } from './app.js';
 
 const HOLD = 20; // сколько ходов держать ничью
@@ -22,7 +23,7 @@ export function enginePlay(view, { endgame, drill, opening, line }) {
   <div class="stage"><div class="board" id="b" role="img"></div></div>
   <div class="side"><div class="goal" id="goal"></div><div class="strip mv" id="strip"></div><div class="talk" id="talk" aria-live="polite"></div><div class="ctl" id="ctl"></div></div></div>`;
   const board = new Board($('#b', view), { side }), talk = $('#talk', view), ctl = $('#ctl', view); $('#flip', view).onclick = () => board.flip();
-  const say = h => { talk.innerHTML = h; talk.scrollTop = 0; };
+  const say = (h, mood = '') => { talk.innerHTML = coach(mood) + h; talk.scrollTop = 0; autoRead(talk); };
   const mineCount = () => g.history({ verbose: true }).filter(m => m.color === me).length;
 
   function draw(extra = {}) {
@@ -34,7 +35,7 @@ export function enginePlay(view, { endgame, drill, opening, line }) {
       : `<button class="btn line" data-c="hint" ${mine && !thinking ? '' : 'disabled'}>${icon('hint')}Подсказка</button><button class="btn line" data-c="undo" ${mineCount() && !thinking ? '' : 'disabled'}>${icon('undo')}Ход назад</button><button class="ic" data-c="again" aria-label="Начать заново">${icon('redo')}</button>`;
   }
   function reset() { req++; stop(); g = new Chess(start); over = null; slipped = helped = thinking = cont = false; score = null; say(free ? `<h2>${side === opening.side ? 'Твой план' : 'Реализуй преимущество'}</h2><p>${side === opening.side ? esc(line.plan || line.summary) : `Играй ${side === 'white' ? 'белыми' : 'чёрными'}: позиция уже лучше, доведи её до победы.`}</p>` : `<h2>${esc(drill.name)}</h2><p>${esc(drill.hint)}</p>`); draw(); if (g.turn() !== me) reply(); }
-  const end = (ok, title, text) => { over = ok ? 'ok' : 'no'; thinking = false; if (!free && !cont) drillDone(id, ok && !helped); snd(ok ? 'good' : 'bad'); say(`<h2 class="${ok ? 'okh' : 'badh'}">${ok ? icon('check') : ''}${title}</h2><p>${text}${ok && helped && !free ? ' Была подсказка с готовым ходом, поэтому для зачёта пройди ещё раз сам.' : ''}</p>`); draw(); return true; };
+  const end = (ok, title, text) => { over = ok ? 'ok' : 'no'; thinking = false; if (!free && !cont) drillDone(id, ok && !helped); snd(ok ? 'good' : 'bad'); say(`<h2 class="${ok ? 'okh' : 'badh'}">${ok ? icon('check') : ''}${title}</h2><p>${text}${ok && helped && !free ? ' Была подсказка с готовым ходом, поэтому для зачёта пройди ещё раз сам.' : ''}</p>`, ok ? 'happy' : 'oops'); draw(); return true; };
 
   function finished() { // партия окончена по правилам или цель достигнута
     if (g.isCheckmate()) { const win = g.turn() !== me; return end(win, win ? 'Мат!' : 'Тебе поставили мат', win ? `Победа за ${mineCount()} ${plural(mineCount(), 'ход', 'хода', 'ходов')}.` : 'Верни ход и поищи защиту.'); }
@@ -54,7 +55,7 @@ export function enginePlay(view, { endgame, drill, opening, line }) {
       if (!mine && !free && !cont && mineCount()) {
         const v = exact === null ? null : exact === me ? 1 : exact === 'draw' ? 0 : -1;
         const bad = drill.goal === 'win' ? (v !== null ? v < 1 : score < 90) : (v !== null ? v < 0 : score < -480);
-        if (bad && !slipped) { slipped = true; thinking = false; snd('bad'); const u = g.history({ verbose: true }).at(-1); drillDone(id, false); over = 'no'; say(`<h2 class="badh">${ru(u.san)}: ${drill.goal === 'win' ? 'выигрыш упущен' : 'ничья упущена'}</h2><p>${drill.goal === 'win' ? 'Теперь соперник удерживает ничью' : 'Теперь соперник выигрывает'}: ${pvText(fen, r.lines[0].pv, 4)}</p>`); draw({ bad: u.to }); return; }
+        if (bad && !slipped) { slipped = true; thinking = false; snd('bad'); const u = g.history({ verbose: true }).at(-1); drillDone(id, false); over = 'no'; say(`<h2 class="badh">${ru(u.san)}: ${drill.goal === 'win' ? 'выигрыш упущен' : 'ничья упущена'}</h2><p>${drill.goal === 'win' ? 'Теперь соперник удерживает ничью' : 'Теперь соперник выигрывает'}: ${pvText(fen, r.lines[0].pv, 4)}</p>`, 'oops'); draw({ bad: u.to }); return; }
       }
       await new Promise(x => setTimeout(x, Math.max(0, 450 - (Date.now() - t0)))); if (my !== req || dead) return;
       const m = g.move(uci(r.best)); thinking = false; snd(m.captured ? 'capture' : 'move'); if (!finished()) draw();
