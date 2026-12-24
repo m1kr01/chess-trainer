@@ -1,5 +1,5 @@
 // Игра против Stockfish: задания по эндшпилю (с контролем результата) и доигрывание дебютной линии.
-import { $, esc, icon, ru, plural, evalText, sound, toast } from './ui.js';
+import { $, esc, icon, ru, plural, evalText, sound, toast, ownError, flipSide } from './ui.js';
 import { Board, Chess, arrows, pvText } from './board.js';
 import { S, drillDone } from './store.js';
 import { think, stop, warm, LEVELS } from './engine.js';
@@ -13,7 +13,7 @@ const heavy = (c, col) => c.board().flat().some(x => x && x.color === col && (x.
 
 export function enginePlay(view, { endgame, drill, opening, line }) {
   if (!drill && !line) throw new Error('нет позиции');
-  const free = !drill, d = endgame || opening, side = free ? opening.side : drill.side, me = side[0], id = free ? '' : endgame.id + '/' + drill.id;
+  const free = !drill, d = endgame || opening, side = !free ? drill.side : ownError(opening, line) >= 0 ? flipSide(opening.side) : opening.side, me = side[0], id = free ? '' : endgame.id + '/' + drill.id;
   let start; if (free) { const c = new Chess(); line.moves.forEach(m => c.move(m.m)); start = c.fen(); } else start = drill.fen;
   const level = free ? LEVELS[S.set.level] || LEVELS[2] : { skill: 20, go: 'movetime 600' };
   let g, over, slipped, dead = false, req = 0, thinking = false, helped = false, score = null, cont = false; const snd = k => sound(k, S.set.sound);
@@ -33,7 +33,7 @@ export function enginePlay(view, { endgame, drill, opening, line }) {
     ctl.innerHTML = over ? `<button class="btn" data-c="${free ? 'again' : over === 'ok' ? 'next' : 'again'}">${free || over !== 'ok' ? 'Ещё раз' : 'Дальше'}</button>${over === 'ok' && !free && !g.isGameOver() ? '<button class="btn line" data-c="cont">Доиграть</button>' : ''}${free ? '<button class="btn line" data-c="pgn">Скопировать партию</button>' : over !== 'ok' ? '<button class="btn line" data-c="undo">Вернуть ход</button>' : `<button class="ic" data-c="again" aria-label="Ещё раз">${icon('redo')}</button>`}`
       : `<button class="btn line" data-c="hint" ${mine && !thinking ? '' : 'disabled'}>${icon('hint')}Подсказка</button><button class="btn line" data-c="undo" ${mineCount() && !thinking ? '' : 'disabled'}>${icon('undo')}Ход назад</button><button class="ic" data-c="again" aria-label="Начать заново">${icon('redo')}</button>`;
   }
-  function reset() { req++; stop(); g = new Chess(start); over = null; slipped = helped = thinking = cont = false; score = null; say(free ? `<h2>Твой план</h2><p>${esc(line.plan || line.summary)}</p>` : `<h2>${esc(drill.name)}</h2><p>${esc(drill.hint)}</p>`); draw(); if (g.turn() !== me) reply(); }
+  function reset() { req++; stop(); g = new Chess(start); over = null; slipped = helped = thinking = cont = false; score = null; say(free ? `<h2>${side === opening.side ? 'Твой план' : 'Реализуй преимущество'}</h2><p>${side === opening.side ? esc(line.plan || line.summary) : `Играй ${side === 'white' ? 'белыми' : 'чёрными'}: позиция уже лучше, доведи её до победы.`}</p>` : `<h2>${esc(drill.name)}</h2><p>${esc(drill.hint)}</p>`); draw(); if (g.turn() !== me) reply(); }
   const end = (ok, title, text) => { over = ok ? 'ok' : 'no'; thinking = false; if (!free && !cont) drillDone(id, ok && !helped); snd(ok ? 'good' : 'bad'); say(`<h2 class="${ok ? 'okh' : 'badh'}">${ok ? icon('check') : ''}${title}</h2><p>${text}${ok && helped && !free ? ' Была подсказка с готовым ходом, поэтому для зачёта пройди ещё раз сам.' : ''}</p>`); draw(); return true; };
 
   function finished() { // партия окончена по правилам или цель достигнута

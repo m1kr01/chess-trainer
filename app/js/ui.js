@@ -24,6 +24,9 @@ export const ru = san => san.replace(/O/g, '0').replace(/=([QRBN])/, (_, p) => L
 export const numbered = (ply, san, black0 = false, n0 = 1) => { // ply с нуля
   const k = ply + (black0 ? 1 : 0); return `${n0 + (k >> 1)}${k % 2 ? '...' : '.'}${ru(san)}`;
 };
+// Линия-предупреждение: номер полухода, где ошибается сам ученик, иначе -1. Такие линии на память играют за соперника.
+export const ownError = (d, l) => d.eco ? l.moves.findIndex((m, i) => i % 2 === (d.side === 'white' ? 0 : 1) && /^\?\??$/.test(m.q || '')) : -1;
+export const flipSide = s => s === 'white' ? 'black' : 'white';
 export const plural = (n, a, b, c) => { const d = n % 10, h = n % 100; return d === 1 && h !== 11 ? a : d > 1 && d < 5 && (h < 12 || h > 14) ? b : c; };
 export const evalText = cp => Math.abs(cp) > 29000 ? `мат в ${Math.max(1, Math.ceil((30000 - Math.abs(cp))))}` : (cp > 0 ? '+' : cp < 0 ? '−' : '') + (Math.abs(cp) / 100).toFixed(1).replace('.', ',');
 
