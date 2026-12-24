@@ -1,5 +1,5 @@
 // Проигрыватель линии: «Изучение» (листаешь ходы с пояснениями) и «На память» (ходишь сам, соперник отвечает).
-import { $, $$, esc, icon, ru, numbered, plural, evalText, sound } from './ui.js';
+import { $, $$, esc, icon, ru, numbered, plural, evalText, sound, ownError, flipSide } from './ui.js';
 import { Board, Chess, arrows, pvText } from './board.js';
 import { S, card, grade, isDue } from './store.js';
 import { think, stop } from './engine.js';
@@ -20,14 +20,15 @@ function mount(view, d, lid, practice, rev) {
   const opening = !!d.eco, any = lid === 'any';
   if (any) { const w = d.lines.map(l => { const c = card(d.id, l.id); return !c ? 2 : isDue(c) ? 4 : 1; }); let r = Math.random() * w.reduce((a, b) => a + b); lid = d.lines[w.findIndex(x => (r -= x) < 0)]?.id || d.lines[0].id; practice = true; }
   const line = d.lines.find(l => l.id === lid); if (!line) throw new Error('нет линии ' + lid);
-  const start = line.fen || new Chess().fen(), me = d.side[0], other = d.side === 'white' ? 'чёрных' : 'белых';
+  const start = line.fen || new Chess().fen(), slip = ownError(d, line), other = d.side === 'white' ? 'чёрных' : 'белых';
+  let me = d.side[0];
   // пояснение могло быть записано в другой линии с тем же началом
   const notes = new Map(), alt = new Map();
   for (const l of [line, ...d.lines.filter(x => x !== line && (x.fen || start) === start)]) { const c = new Chess(start); for (const m of l.moves) { const p = pos(c.fen()), k = p + m.m; if (m.n && !notes.has(k)) notes.set(k, m); if (!alt.has(p)) alt.set(p, new Map()); if (!alt.get(p).has(m.m)) alt.get(p).set(m.m, l); c.move(m.m); } }
   const g = new Chess(start), b0 = g.turn() === 'b', n0 = g.moveNumber();
   const P = [{ fen: start }]; for (const m of line.moves) { const src = notes.get(pos(g.fen()) + m.m) || m, v = g.move(m.m); P.push({ fen: g.fen(), san: v.san, from: v.from, to: v.to, color: v.color, cap: !!v.captured, q: m.q, n: m.n || src.n, a: m.a || (m.n ? null : src.a), s: m.s || (m.n ? null : src.s) }); }
   const N = P.length - 1, num = i => numbered(i - 1, P[i].san, b0, n0) + (P[i].q || '');
-  let i = 0, errs = 0, tries = 0, timer = null, eng = false, req = 0, dead = false, last = null, engUsed = false;
+  let i = 0, errs = 0, tries = 0, timer = null, eng = false, req = 0, dead = false, last = null;
 
   view.innerHTML = `<div class="lesson play"><header class="top"><a class="ic" href="#${rev ? 'today' : opening ? 'o-' + d.id : 'e-' + d.id}" aria-label="Назад">${icon('back')}</a><h1><small>${rev ? `Повторение ${rev.total - rev.left()} из ${rev.total}. ` : ''}${esc(d.name)}</small>${any ? 'Случайная линия' : esc(line.name)}</h1><button class="ic" id="flip" aria-label="Перевернуть доску">${icon('flip')}</button></header>
   <div class="stage"><div class="board" id="b" role="img"></div></div>
@@ -42,7 +43,7 @@ function mount(view, d, lid, practice, rev) {
     clearTimeout(timer); const p = P[i], end = i === N;
     showPos({ play: !end, bad: /^\?/.test(p.q || '') ? p.to : null });
     drawStrip(N);
-    talk.innerHTML = i === 0 ? `<h2>${esc(line.name)}</h2><p>${esc(line.summary)}</p>` : `<h2>${num(i)}${p.color === me ? '' : `<small> ход ${other}</small>`}</h2>${p.n ? `<p>${esc(p.n)}</p>` : ''}${end && line.plan ? `<h3>${opening ? 'Что делать дальше' : 'Что запомнить'}</h3><p>${esc(line.plan)}</p>` : ''}`;
+    talk.innerHTML = i === 0 ? `<h2>${esc(line.name)}</h2><p>${esc(line.summary)}</p>` : `<h2>${num(i)}${p.color === d.side[0] ? '' : `<small> ход ${other}</small>`}</h2>${p.n ? `<p>${esc(p.n)}</p>` : ''}${end && line.plan ? `<h3>${opening ? 'Что делать дальше' : 'Что запомнить'}</h3><p>${esc(line.plan)}</p>` : ''}`;
     talk.innerHTML += '<p class="eng" id="eng" hidden></p>'; talk.scrollTop = 0;
     ctl.innerHTML = `<button class="ic" data-c="0" aria-label="В начало" ${i ? '' : 'disabled'}>${icon('first')}</button><button class="ic" data-c="-" aria-label="Ход назад" ${i ? '' : 'disabled'}>${icon('prev')}</button>` + (end ? (opening ? `<button class="btn" data-c="t">Проверить себя</button><button class="btn line" data-c="g">Доиграть</button>` : `<a class="btn" href="#e-${d.id}">К эндшпилю</a>`) : `<button class="btn" data-c="+">${i ? 'Дальше' : 'Начать'}</button>`) + `<button class="ic" data-c="e" aria-pressed="${eng}" aria-label="Оценка движка">${icon('engine')}</button>`;
     if (eng) analyse();
@@ -54,7 +55,7 @@ function mount(view, d, lid, practice, rev) {
   const step = n => { const m = Math.max(0, Math.min(N, n)); if (m === i) return; const fwd = m === i + 1; i = m; req++; if (fwd) snd(P[i].cap ? 'capture' : 'move'); learn(); };
 
   // ---------- на память
-  function begin() { clearTimeout(timer); req++; i = errs = tries = 0; last = null; engUsed = false; say(`<h2>Играй ${d.side === 'white' ? 'белыми' : 'чёрными'}</h2><p>Вспомни ходы линии${any ? '' : ` «${esc(line.name)}»`}. Соперник отвечает сам.</p>`); turn(); }
+  function begin() { clearTimeout(timer); req++; i = Math.max(0, slip); errs = tries = 0; last = null; if (slip >= 0) { say(`<div><h2>Накажи ошибку</h2><p>Эту ошибку легко допустить самому, поэтому сыграй за соперника, ${me === 'w' ? 'белыми' : 'чёрными'}, и запомни, чем она карается.</p></div>`); last = talk.firstElementChild; return turn(); } say(`<h2>Играй ${d.side === 'white' ? 'белыми' : 'чёрными'}</h2><p>Вспомни ходы линии${any ? '' : ` «${esc(line.name)}»`}. Соперник отвечает сам.</p>`); turn(); }
   const say = html => { talk.innerHTML = html; talk.scrollTop = 0; };
   function turn(extra) {
     drawStrip(i); if (i === N) return finish(); const mine = P[i + 1].color === me;
@@ -94,7 +95,7 @@ function mount(view, d, lid, practice, rev) {
   talk.onclick = e => { if (e.target.closest('[data-c="w"]')) why?.(); };
   strip.onclick = e => { const b = e.target.closest('[data-i]'); if (b && !practice) step(+b.dataset.i); };
   const key = e => { if (practice || e.target.closest?.('[role=dialog]')) return; if (e.key === 'ArrowRight') step(i + 1); if (e.key === 'ArrowLeft') step(i - 1); }; addEventListener('keydown', key);
-  function mode(p) { practice = p; $$('[data-md]', view).forEach(x => x.setAttribute('aria-pressed', (x.dataset.md === '1') === p)); if (p) begin(); else { i = 0; req++; learn(); } }
+  function mode(p) { practice = p; const side = p && slip >= 0 ? flipSide(d.side) : d.side; me = side[0]; board.side = side; $$('[data-md]', view).forEach(x => x.setAttribute('aria-pressed', (x.dataset.md === '1') === p)); if (p) begin(); else { i = 0; req++; learn(); } }
   $$('[data-md]', view).forEach(x => x.onclick = () => mode(x.dataset.md === '1'));
   let inner = null; const cleanup = () => { if (dead) return; dead = true; clearTimeout(timer); req++; removeEventListener('keydown', key); board.destroy(); };
   mode(practice); return () => { cleanup(); inner?.(); };
