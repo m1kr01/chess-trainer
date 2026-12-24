@@ -5,6 +5,8 @@ import { LEVELS } from './engine.js';
 import { openingPage, endgamePage } from './lesson.js';
 import { linePlayer } from './player.js';
 import { enginePlay } from './play.js';
+import { quiz } from './quiz.js';
+import { voices, canSpeak, speak } from './speech.js';
 
 export let index = { openings: [], endgames: [] };
 const cache = {};
@@ -39,7 +41,7 @@ function today(view) {
   <div class="wrap">
     ${done ? `<p class="pulse"><b>${done}</b> ${plural(done, 'подход', 'подхода', 'подходов')} сегодня${st > 1 ? `, <b>${st}</b> ${plural(st, 'день', 'дня', 'дней')} подряд` : ''}</p>` : ''}
     ${d ? `<h2>Эндшпиль дня</h2><a class="item big" href="#d-${d.e.id}--${d.d.id}">${mini(d.d.fen, d.d.side)}<span><b>${esc(d.d.name)}</b><small>${esc(d.e.name)}. ${d.d.goal === 'win' ? 'Нужно выиграть' : 'Нужно удержать ничью'} против движка.</small></span>${icon('next')}</a>` : ''}
-    <h2>Твой репертуар</h2><ul class="slots">${Object.keys(GROUPS).map(slot).join('')}</ul>
+    <h2>Твой репертуар</h2>${index.openings.some(o => isFav(o.id)) ? `<a class="btn wide" href="#q-mix">${icon('play')}Тест: как ответишь?</a>` : ''}<ul class="slots">${Object.keys(GROUPS).map(slot).join('')}</ul>
   </div>`;
   $$('[data-group]', view).forEach(a => a.onclick = () => mem.group = a.dataset.group);
 }
@@ -69,12 +71,18 @@ function progress(view) {
   <div class="field"><span>Фигуры</span>${sel('pieces', [['cburnett', 'Классика'], ['merida', 'Мерида'], ['staunty', 'Стаунтон']], cs.pieces)}</div>
   <div class="field"><span>Доска</span>${sel('board', [['green', 'Турнирная'], ['wood', 'Дерево'], ['blue', 'Синяя']], cs.board)}</div>
   <div class="field"><span>Сила движка в партиях</span>${sel('level', LEVELS.map((x, i) => [i, x.name]), cs.level)}</div>
-  <div class="field"><span>Звук</span>${sel('sound', [['true', 'Включён'], ['false', 'Выключен']], cs.sound)}</div>
+  <h2>Тренер Гамбит</h2>
+  <div class="field"><span>Персонаж</span>${sel('coach', [['true', 'Показывать'], ['false', 'Скрыть']], cs.coach)}</div>
+  ${canSpeak ? `<div class="field"><span>Читает вслух</span>${sel('auto', [['false', 'По нажатию'], ['true', 'Сам']], cs.auto)}</div>
+  <div class="field"><span>Скорость речи</span>${sel('rate', [['0.85', 'Медленно'], ['1', 'Обычно'], ['1.2', 'Быстро']], cs.rate)}</div>
+  <div class="field"><label for="voice">Голос</label><select id="voice"></select></div>` : ''}
+  <div class="field"><span>Звук ходов</span>${sel('sound', [['true', 'Включён'], ['false', 'Выключен']], cs.sound)}</div>
   <div class="preview">${mini('r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R')}</div>
   <p class="note2">${sync === 'on' ? 'Прогресс сохраняется в твоём аккаунте и виден на всех устройствах.' : sync === 'error' ? 'Не удалось сохранить прогресс в аккаунт. Он остался на этом устройстве, следующая запись повторит попытку.' : 'Прогресс сохраняется в этом браузере.'}</p>
   <button class="btn line" id="reset">Сбросить прогресс</button>
   <p class="note2">Движок Stockfish 19 (GPLv3), доска Chessground (GPLv3), правила chess.js (BSD). Фигуры: Colin M.L. Burnett, Armando Hernandez Marroquin (GPLv2+), sadsnake1 (CC BY-NC-SA 4.0).</p></div>`;
-  $$('[data-set]', view).forEach(b => b.onclick = () => { const k = b.dataset.set, v = b.dataset.val; setting(k, k === 'sound' ? v === 'true' : k === 'level' ? +v : v); applyLook(); $$(`[data-set="${k}"]`, view).forEach(x => x.setAttribute('aria-pressed', x === b)); });
+  $$('[data-set]', view).forEach(b => b.onclick = () => { const k = b.dataset.set, v = b.dataset.val; setting(k, ['sound', 'coach', 'auto'].includes(k) ? v === 'true' : ['level', 'rate'].includes(k) ? +v : v); applyLook(); $$(`[data-set="${k}"]`, view).forEach(x => x.setAttribute('aria-pressed', x === b)); });
+  const vs = $('#voice', view); if (vs) { const fillV = () => { const v = voices(); vs.innerHTML = '<option value="">Лучший из доступных</option>' + v.map(x => `<option value="${esc(x.voiceURI)}"${x.voiceURI === cs.voice ? ' selected' : ''}>${esc(x.name)}</option>`).join(''); }; fillV(); speechSynthesis.onvoiceschanged = fillV; vs.onchange = () => { setting('voice', vs.value); speak('Привет! Я Гамбит. Ставь слона на f4 и ничего не бойся.'); }; }
   $('#reset', view).onclick = () => sheet('<h2>Сбросить весь прогресс?</h2><p>Выученные линии, решённые задания и репертуар удалятся на всех устройствах. Вернуть их нельзя.</p><div class="acts"><button class="btn danger" data-v="y">Сбросить</button><button class="btn line" data-x>Оставить</button></div>', (v, c) => { if (v) { resetAll(); c(); route(); toast('Прогресс сброшен'); } });
 }
 
@@ -82,9 +90,9 @@ let leave = null, at = '';
 async function route() {
   const h = location.hash.slice(1) || 'today', view = $('#view'); if (at) mem['y' + at] = view.scrollTop;
   leave?.(); leave = null; dismissSheet(); at = h;
-  const deep = /^([oelgd])-(.+?)(?:--(.+))?$/.exec(h), focus = h === 'review' || !!deep;
+  const deep = /^([oelgdq])-(.+?)(?:--(.+))?$/.exec(h), focus = h === 'review' || !!deep;
   document.body.classList.toggle('focus', focus);
-  const tab = deep ? ('ed'.includes(deep[1]) ? 'endings' : 'openings') : h === 'review' ? 'today' : h;
+  const tab = deep ? ('ed'.includes(deep[1]) || index.endgames.some(e => e.id === deep[2]) ? 'endings' : deep[2] === 'mix' ? 'today' : 'openings') : h === 'review' ? 'today' : h;
   $$('#tabs a').forEach(a => a.toggleAttribute('data-on', a.hash === '#' + tab) || (a.hash === '#' + tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   view.className = focus ? 'full' : '';
   try {
@@ -94,6 +102,7 @@ async function route() {
       if (k === 'o') leave = openingPage(view, await load('openings', id), mem);
       else if (k === 'e') leave = endgamePage(view, await load('endgames', id), mem);
       else if (k === 'l') leave = await linePlayer(view, { oid: id, lid: sub });
+      else if (k === 'q') { const eg = index.endgames.some(e => e.id === id), ids = id === 'mix' ? index.openings.filter(o => isFav(o.id)).map(o => o.id) : [id]; if (!ids.length) return go('openings'); leave = quiz(view, await Promise.all(ids.map(x => load(eg ? 'endgames' : 'openings', x))), id === 'mix' ? 'today' : (eg ? 'e-' : 'o-') + id); }
       else if (k === 'g') { const o = await load('openings', id); leave = enginePlay(view, { opening: o, line: o.lines.find(l => l.id === sub) }); }
       else if (k === 'd') { const e = await load('endgames', id); leave = enginePlay(view, { endgame: e, drill: e.drills.find(d => d.id === sub) }); }
       if (at !== h) { leave?.(); return; }

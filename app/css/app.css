@@ -75,7 +75,7 @@ cg-board square.mark{box-shadow:inset 0 0 0 4px #f0a400;border-radius:3px}cg-boa
 #pane{flex:1;min-height:0;overflow-y:auto}#pane.pad{padding:14px 16px 24px}#pane.story{display:flex;flex-direction:column;overflow:hidden}
 .cards{flex:1;min-height:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}.cards::-webkit-scrollbar{display:none}
 .cards article{mask-image:linear-gradient(#000 calc(100% - 22px),#0000);flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;overflow-y:auto;padding:14px 16px 22px}.cards h2{margin-bottom:6px}.kick{display:block;color:var(--key);font-weight:600;margin-bottom:2px}
-.pager{display:flex;align-items:center;justify-content:space-between;padding:0 8px calc(6px + env(safe-area-inset-bottom));flex:none}.dots{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}.dots i{width:7px;height:7px;border-radius:50%;background:var(--line)}.dots i[data-on]{background:var(--key);width:20px;border-radius:4px}
+.pager{display:flex;align-items:center;justify-content:space-between;padding:0 8px calc(6px + env(safe-area-inset-bottom));flex:none}.try{min-height:44px;flex:1;margin:0 6px}
 .lines a{display:grid;gap:3px;padding:13px 0;border-bottom:1px solid var(--line)}.lines b{font:700 17px/1.25 var(--head);display:flex;align-items:center;gap:8px}.lines small{line-height:1.4}
 .lines em{font:600 13px/1 "Golos Text";color:var(--badt);flex:none}.lines em.ok{color:var(--okt)}.lines em .i{width:18px;height:18px;stroke-width:3}
 .drills a{grid-template-columns:84px 1fr;gap:14px;align-items:center}
@@ -94,6 +94,26 @@ cg-board square.mark{box-shadow:inset 0 0 0 4px #f0a400;border-radius:3px}cg-boa
 .reply,.eng{color:var(--soft)}.reply b{color:var(--ink)}.eng{margin-top:8px}.warn{color:var(--badt);font-weight:600;margin-bottom:8px}
 .ctl{display:flex;gap:8px;padding:8px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);flex:none}.ctl .btn{flex:1;padding:0 10px}.ctl .ic{background:var(--panel)}.ctl [aria-pressed=true]{background:var(--key);color:var(--on-key)}
 .goal{display:flex;justify-content:space-between;gap:10px;padding:10px 16px 0;font-size:15px}.goal span{color:var(--soft)}
+
+/* разбор веток */
+.xp{flex:1;min-height:0;overflow-y:auto;padding:4px 16px 24px!important}.xp .crumbs{position:sticky;top:-4px;background:var(--bg);z-index:2;margin:0 -8px}.xp .crumbs .mv{flex:1;padding:0 8px;overflow-wrap:anywhere}.xp h3{margin:12px 0 8px}
+#pane.story>.xp{height:100%}
+.ev{display:grid;grid-template-columns:72px 1fr auto;gap:10px;align-items:center;font-size:15px;color:var(--soft);min-height:28px}.ev b{color:var(--ink);font-variant-numeric:tabular-nums}
+.evb{height:8px;border-radius:4px;background:light-dark(#c3cdc7,#3a4d44);overflow:hidden}.evb i{display:block;height:100%;background:var(--key);border-right:2px solid var(--bg);transition:width .3s}.ev[data-wait] .evb i{opacity:.45}
+.vd{font-weight:600;margin:6px 0}.vd.ok{color:var(--okt)}.vd.bad{color:var(--badt)}
+.xp .next button{display:grid;grid-template-columns:64px 1fr auto;gap:8px;min-height:48px}.xp .next small{text-align:left;line-height:1.25}.xp .next i{font-style:normal;font-weight:600;font-variant-numeric:tabular-nums}.xp .next .lo{color:var(--badt)}.xp .next .known{box-shadow:inset 0 0 0 2px var(--key)}
+.alt .i{width:20px}.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;clear:both}.opts button{min-height:50px;border-radius:12px;background:var(--panel);font-weight:600;font-size:17px}
+.qb{margin:10px 16px 6px!important;flex:none}.article .btn{margin-top:10px}.cards article>.btn{margin:12px 0 6px}
+#evb{margin-bottom:8px}
+/* тренер */
+.coach{float:left;position:relative;width:64px;height:64px;margin:0 12px 6px 0;border-radius:50%}.coach>svg{width:100%;height:100%;display:block;border-radius:50%}
+.coach.plain{width:44px;height:44px;background:var(--panel);display:grid;place-items:center}.spk{position:absolute;right:-4px;bottom:-2px;width:24px;height:24px;border-radius:50%;background:var(--key);color:var(--on-key);display:grid;place-items:center;border:2px solid var(--bg)}.spk .i{width:14px;height:14px;stroke-width:2.4}.plain .spk{position:static;width:auto;height:auto;background:none;border:0;color:var(--key)}.plain .spk .i{width:24px;height:24px}
+.coach .m1,.coach .hy,.coach .br{display:none}.coach .hd{transform-origin:60px 100px}.coach .ey{transform-origin:60px 50px;animation:blink 4.600s infinite}.coach .m1{transform-origin:60px 83px}
+[data-mood=happy] .ey{display:none}[data-mood=happy] .hy{display:inline}[data-mood=oops] .br{display:inline}[data-mood=oops] .m0{transform:translate(0,3px) scale(1,-1);transform-origin:60px 87px}[data-mood=think] .pu{transform:translate(2px,-3px)}
+[data-mood=happy] .hd{animation:nod .5s 2}[data-mood=think] .hd{transform:rotate(-5deg)}
+.speaking .m0{display:none}.speaking .m1{display:inline;animation:talk .26s infinite alternate}.speaking .coach .hd{animation:nod 1.200s infinite}.speaking .spk{background:var(--flag);color:#fff}
+@keyframes blink{0%,95%,100%{transform:none}97.5%{transform:scaleY(.08)}}@keyframes talk{from{transform:scaleY(.25)}}@keyframes nod{50%{transform:translateY(3px) rotate(2deg)}}
+select{width:100%;min-height:48px;border-radius:12px;border:0;background:var(--panel);color:var(--ink);font:inherit;padding:0 12px}.field label{font-size:15px;color:var(--soft)}
 
 /* прогресс */
 .nums{display:grid;grid-template-columns:1fr 1fr;gap:16px}.nums dt{color:var(--soft);font-size:15px}.nums dd{font:700 44px/1.1 var(--head)}.nums dd small{font:400 16px "Golos Text"}

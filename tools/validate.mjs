@@ -21,6 +21,7 @@ for(const f of files){const err=[],warn=[];const E=(w,m)=>err.push(w+': '+m);let
  need(d,['name','level','tagline','idea'],'корень');text(d.tagline||'','tagline',110);need(d.idea,['summary','points'],'idea');text(d.idea?.summary||'','idea.summary',520);
  (d.idea?.points||[]).forEach((p,i)=>block(p,'idea.points['+i+']'));if((d.idea?.points||[]).length<3)E('idea.points','минимум 3');if(![1,2,3].includes(d.level))E('level','1..3');
  const ids=new Set();const uniq=l=>{if(ids.has(l.id))E('id','повтор '+l.id);ids.add(l.id)};
+ for(const [i,x] of (d.faq||[]).entries()){const w='faq['+i+']';need(x,['q','text','fen'],w);text(x.q||'',w+' q',90);text(x.text||'',w,520);if(x.fen)fenOk(x.fen,w);marks(x,w);if(x.line&&!(d.lines||[]).some(l=>l.id===x.line))E(w,'нет линии '+x.line)}
  if(kind==='opening'){need(d,['eco','side','group','plans','structure','lines','fen'],'корень');if(!['white','black'].includes(d.side))E('side','white|black');if(!['white','vs-e4','vs-d4'].includes(d.group))E('group','white|vs-e4|vs-d4');
   if(fenOk(d.fen,'fen'))0;block(d.structure||{},'structure',600);if(!d.structure?.fen)E('structure','нужен fen');for(const k of['you','opponent']){if(!(d.plans?.[k]?.length>=2))E('plans.'+k,'минимум 2');(d.plans?.[k]||[]).forEach((p,i)=>block(p,`plans.${k}[${i}]`))}
   if(!(d.lines?.length>=5))E('lines','минимум 5 линий');const k={main:0,side:0,trap:0};const you=d.side==='white'?'w':'b';const seen=new Map();
