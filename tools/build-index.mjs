@@ -1,7 +1,7 @@
 // Собирает app/data/index.json из файлов дебютов и эндшпилей.
 import fs from 'node:fs';import path from 'node:path';import {root} from './lib.mjs';
 const dir=k=>path.join(root,'app/data',k),read=k=>fs.readdirSync(dir(k)).filter(f=>f.endsWith('.json')).map(f=>JSON.parse(fs.readFileSync(path.join(dir(k),f))));
-const O=['italian','ruy-lopez','scotch','vienna','alapin','london','queens-gambit','catalan','english','caro-kann','french','scandinavian','najdorf','dragon','qgd','slav','kings-indian','nimzo-indian','grunfeld'];
+const O=['italian','ruy-lopez','scotch','vienna','alapin','london','queens-gambit','catalan','english','pirc','caro-kann','french','scandinavian','najdorf','dragon','qgd','slav','kings-indian','nimzo-indian','grunfeld'];
 const G=['mates','pawn','rook','minor','queen'],E=['mate-queen','mate-rook','mate-two-bishops','mate-bishop-knight','key-squares','square-rule','rook-pawn','outside-passer','breakthrough','triangulation','lucena','philidor','rook-vs-pawn','rook-activity','short-side','vancura','wrong-bishop','opposite-bishops','good-knight-bad-bishop','rook-vs-bishop','queen-vs-pawn'];
 const by=(L)=>(a,b)=>(L.indexOf(a.id)+99)%99-(L.indexOf(b.id)+99)%99;
 const openings=read('openings').sort(by(O)).map(o=>({id:o.id,name:o.name,eco:o.eco,group:o.group,side:o.side,level:o.level,tagline:o.tagline,fen:o.fen,lines:o.lines.map(l=>({id:l.id,name:l.name,kind:l.kind}))}));
