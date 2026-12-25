@@ -1,2 +1,6 @@
 tools/.cache/
 .DS_Store
+voice-samples/
+voice.json
+app/audio/.said.json
+__pycache__/

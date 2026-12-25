@@ -47,7 +47,7 @@ export function quiz(view, ds, back) {
     board.show({ fen: m.after, last: [m.from, m.to] }); say('think', `<h2>${ru(m.san)}</h2><p>Проверяю, чем ответит соперник…</p>`); ctl.innerHTML = '';
     let r = null; try { r = await compare(q.fen, m.san, () => my === req && !dead); } catch { } if (my !== req || dead) return;
     const [g, x] = [...q.ok][0], ok = !!r && !bad(r) && r.loss < (r.exact ? 1e9 : 45), ans = r?.reply.length ? ` Ответ соперника: ${pvText(m.after, r.reply, 3)}.` : '';
-    result(q, m, ok, ok ? `<p>Тоже хороший ход: ${r.exact ? 'результат сохранён' : `оценка ${evalText(r.now)}`}. В тренажёре мы играем ${ru(g)}. ${esc(x.n || '')}</p>` : `<p>${r ? (r.exact ? `После него: ${words(r.now, true).toLowerCase()}.` : `Оценка для тебя: ${evalText(r.now)}, а могла быть ${evalText(r.best)}.`) + ans : 'В варианте играют иначе.'}</p><h3>Верно: ${ru(g)}</h3><p>${esc(x.n || '')}</p>`, g);
+    result(q, m, ok, ok ? `<p>Тоже хороший ход: ${r.exact ? 'результат сохранён' : `оценка ${evalText(r.now)}`}. В тренажёре мы играем ${ru(g)}.</p>${x.n ? `<p>${esc(x.n)}</p>` : ''}` : `<p>${r ? (r.exact ? `После него: ${words(r.now, true).toLowerCase()}.` : `Оценка для тебя: ${evalText(r.now)}, а могла быть ${evalText(r.best)}.`) + ans : 'В варианте играют иначе.'}</p><h3>Верно: ${ru(g)}</h3><p>${esc(x.n || '')}</p>`, g);
   }
   function result(q, m, ok, html, g) {
     if (ok) right++; else miss.push(q); quizDone(q.key, ok && !helped); snd(ok ? 'good' : 'bad'); say(ok ? 'happy' : 'oops', `<h2 class="${ok ? 'okh' : 'badh'}">${ok ? icon('check') : ''}${m ? ru(m.san) : 'Запоминай'}${ok ? '' : m ? ': есть ход лучше' : ''}</h2>${html}`);
