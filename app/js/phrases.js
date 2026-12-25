@@ -28,7 +28,7 @@ export function phrases() { // список для записи голоса
   const out = new Set(), add = x => x[1].forEach(t => out.add(t)), some = 'pnbrq'.split(''), am = Object.keys(A_NOM);
   for (const n of [1, 3]) for (const k of ['mateIn', 'mateYou', 'missMate']) add(P[k](n));
   for (const p of some) for (const k of ['hangMoved', 'hangLeft', 'badTake', 'opHang', 'fork', 'yourFork']) add(P[k](p)); add(P.fork('k')); add(P.yourFork('k'));
-  for (const a of am) for (const k of ['lose', 'win', 'missWin']) add(P[k](a));
+  for (const a of am) { for (const k of ['lose', 'win', 'missWin']) add(P[k](a)); add(later(P.missWin(a))); }
   for (const k of ['slow', 'opSlow', 'wonEven', 'wonLost', 'evenLost', 'zeit', 'punished', 'missed', 'only', 'book', 'quick', 'attack', 'attackYou']) add(P[k]());
   for (const t of ['Лучше было', 'Сильнейший ответ соперника:', 'Самое сильное продолжение:', 'Ход соперника', 'В партии было', 'Найди ход сильнее.', 'Чисто. Эти ошибки уже исправлены.', ...Object.values(HEAD), ...Object.values(STORY)]) out.add(t);
   const sq = [...'abcdefgh'].flatMap(f => [...'12345678'].map(r => f + r));
@@ -36,3 +36,4 @@ export function phrases() { // список для записи голоса
   out.add('0-0'); out.add('0-0-0'); return [...out];
 }
 export const sayMove = ruSan => ruSan.replace(/[+#!?]/g, '').replace(/^(Кр|Ф|Л|С|К)[a-h]?[1-8]?(x?[a-h][1-8])$/, '$1$2').replace(/^[a-h]x([a-h][18]=.)$/, '$1').replace(/=[ЛСК]$/, '=Ф');
+export const later = y => { const t = y[0].replace('Здесь можно было выиграть', 'Через несколько ходов это выигрывает'); return t === y[0] ? null : [t, [t]]; }; // упущенный выигрыш как идея лучшего хода

@@ -8,7 +8,8 @@ import { TAGS, replay } from './review.js';
 import { pos } from './analyse.js';
 import * as st from './stats.js';
 import { ratingChart } from './graph.js';
-import { sayMove } from './phrases.js';
+import { sayMove, later } from './phrases.js';
+import { why } from './ideas.js';
 
 export const CLS = { rapid: 'Рапид', blitz: 'Блиц', bullet: 'Пуля', daily: 'По дням' };
 export const when = t => new Date(t * 1000).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', ...(new Date(t * 1000).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }).replace(/\.| г/g, '');
@@ -21,9 +22,12 @@ export function ownMisses(sub = '') { const out = []; for (const g of G.games) {
 export const dueOwn = (L = ownMisses()) => L.filter(x => { const q = S.quiz[x.key]; return !q || !q.due || q.due <= day(); });
 export async function ownSet(sub) {
   await open(); const L = [...new Map(ownMisses(sub).map(x => [x.key, x])).values()];
-  return { id: 'my', own: true, name: sub ? (/^(live|daily)/.test(sub) ? 'Ошибки одной партии' : TAGS[sub.slice(2)] || 'Свои ошибки') : 'Свои ошибки', lines: [], questions: L.map(({ g, m, key }) => { const p = replay(g.m)[m.i - 1]; return { get d() { return OWN; }, fen: m.fen, me: g.me, prev: p || null, key, trap: m.san, was: m.san, game: g, ok: new Map([[m.best, own1(m)]]) }; }) };
+  return { id: 'my', own: true, name: sub ? (/^(live|daily)/.test(sub) ? 'Ошибки одной партии' : TAGS[sub.slice(2)] || 'Свои ошибки') : 'Свои ошибки', lines: [], questions: L.map(({ g, m, key }) => { const p = replay(g.m)[m.i - 1]; return { get d() { return OWN; }, fen: m.fen, me: g.me, prev: p || null, key, trap: m.san, was: m.san, game: g, ok: new Map([[m.best, own1(m, g)]]) }; }) };
 }
-const own1 = m => { const L = m.say.filter(([t]) => !/^(Лучше было|На этот ход|Времени)/.test(t)); return { n: `В партии было ${ru(m.san)}. ${L.map(x => x[0]).join(' ')}`, v: ['В партии было', sayMove(ru(m.san)), ...L.flatMap(x => x[1])], lines: [] }; };
+const own1 = (m, g) => { // пояснение считается, когда понадобится
+  let r = null; const get = () => r ||= (() => { const E = G.an.get(g.id).E, mv = replay(g.m)[m.i], w = why(m.fen, mv.from + mv.to + (mv.promotion || ''), E[m.i][2].split(' '), mv.after, E[m.i + 1][2].split(' ').filter(Boolean), (q => q?.captured ? q.to : null)(replay(g.m)[m.i - 1])), L = m.say.filter(([t]) => !/^(Лучше было|Сильнейший|На этот ход|Времени|Прямых потерь|Здесь можно было выиграть)/.test(t)), won = m.say.map(later).find(Boolean), good = won && !w.good.some(x => x.k === 'take') ? [...w.good, won] : w.good, all = [...L, ...w.bad, ...w.reply].slice(0, 4), b = ru(m.best); return { n: `В партии было ${ru(m.san)}. ${all.map(x => x[0]).join(' ')}`, v: ['В партии было', sayMove(ru(m.san)), ...all.flatMap(x => x[1])], more: { n: `Идея ${b}: ${good.map(x => x[0]).join(' ')}`, v: ['Идея хода', sayMove(b), ...good.flatMap(x => x[1])] } }; })();
+  return { get n() { return get().n; }, get v() { return get().v; }, get more() { return get().more; }, lines: [] };
+};
 const OWN = { id: 'my', name: 'Свои ошибки', lines: [] };
 
 // ---------- теория по всем партиям, считается один раз

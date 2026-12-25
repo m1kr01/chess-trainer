@@ -33,15 +33,16 @@ export function parse(j, nick) { // запись партии без лишне�
   if (m.length < 2) return null; const [base, inc] = j.time_control.includes('/') ? [0, 0] : j.time_control.split('+').map(Number);
   return { id: /game\/(\w+)\/([\w-]+)/.exec(/\[Link "([^"]+)"/.exec(j.pgn)?.[1] || j.url)?.slice(1).join('') || j.uuid, url: j.url, end: j.end_time, start: j.start_time || (/\[UTCDate "([\d.]+)"\]/.exec(j.pgn) ? Date.parse(/\[UTCDate "([\d.]+)"\]/.exec(j.pgn)[1].replace(/\./g, '-') + 'T' + (/\[UTCTime "([\d:]+)"\]/.exec(j.pgn)?.[1] || '00:00:00') + 'Z') / 1000 : 0), cls: j.time_class, base, inc: inc || 0, rated: j.rated, me, my: a.rating, op: b.rating, who: b.username, res: a.result === 'win' ? 1 : b.result === 'win' ? 0 : .5, why: a.result === 'win' ? b.result : a.result, eco: /openings\/([^"]+)"/.exec(j.pgn)?.[1] || '', m: m.join(' '), ck: ck.length === m.length ? ck : null, fen: j.fen };
 }
+const twin = g => `${g.end}|${g.who}|${g.m}`; // одна и та же партия могла прийти с разными номерами
 const PACK = 300, statsOf = s => Object.fromEntries(['rapid', 'blitz', 'bullet', 'daily'].filter(k => s['chess_' + k]).map(k => [k, { now: s['chess_' + k].last?.rating, best: s['chess_' + k].best?.rating }]));
 async function pull(n, more) { // свежие месяцы, затем более старые, пока не наберётся n партий
   const base = API + encodeURIComponent(n), first = !G.meta;
   const [prof, stats, arch] = await Promise.all([get(base), get(base + '/stats').catch(() => ({})), get(base + '/games/archives')]); if (G.nick !== n) return;
-  const months = arch.archives.reverse(), done = new Set(G.meta?.done || []), have = new Map(G.games.map(g => [g.id, g])), goal = first ? PACK : more ? have.size + PACK : 0; let skipped = G.meta?.skipped || 0;
+  const months = arch.archives.reverse(), done = new Set(G.meta?.done || []), have = new Map(G.games.map(g => [g.id, g])), twins = new Set(G.games.map(twin)), goal = first ? PACK : more ? have.size + PACK : 0; let skipped = G.meta?.skipped || 0;
   for (let i = 0; i < months.length; i++) {
     const u = months[i], fresher = G.meta && u >= G.meta.newest; if (i > 0 && (done.has(u) || (!fresher && have.size >= goal))) continue;
     const js = (await get(u)).games; if (G.nick !== n) return; const fresh = [];
-    for (const j of js) { let g = null; try { g = parse(j, n); } catch { } if (!g) { skipped += i ? 1 : 0; continue; } if (!have.has(g.id)) { have.set(g.id, g); fresh.push(g); } }
+    for (const j of js) { let g = null; try { g = parse(j, n); } catch { } if (!g) { skipped += i ? 1 : 0; continue; } if (!have.has(g.id) && !twins.has(twin(g))) { have.set(g.id, g); twins.add(twin(g)); fresh.push(g); } }
     if (i > 0) done.add(u); await put(fresh.map(g => [`g|${n}|${g.id}`, g])); G.games = [...have.values()].sort((a, b) => b.end - a.end); ping();
   }
   G.left = months.some((u, i) => i > 0 && !done.has(u));   G.meta = { n, name: prof.url?.split('/').pop() || prof.username, pic: prof.avatar || '', joined: prof.joined, at: Date.now(), done: [...done], newest: months[0] || '', skipped, left: G.left, stats: statsOf(stats), tactics: stats.tactics?.highest?.rating };
@@ -56,7 +57,8 @@ let opening = null;
 export function open(n = S.set.nick) { // профиль из памяти устройства, затем обновление с сайта
   if (!n) return Promise.resolve(); if (opening && G.nick === n) return opening;
   Object.assign(G, { nick: n, games: [], an: new Map(), meta: null, left: false, err: '', loading: false });
-  return opening = (async () => { try { const [m, gs, an] = await Promise.all([all('m|' + n), all(`g|${n}|`), all(`a|${n}|`)]); if (G.nick !== n) return; G.meta = m.find(x => x.n === n) || null; G.games = gs.sort((a, b) => b.end - a.end); G.left = !!G.meta?.left; for (const a of an) G.an.set(a.id, a); } catch (e) { console.warn(e); } ping(); })();
+  return opening = (async () => { try { const [m, gs, an] = await Promise.all([all('m|' + n), all(`g|${n}|`), all(`a|${n}|`)]); if (G.nick !== n) return; G.meta = m.find(x => x.n === n) || null; for (const a of an) G.an.set(a.id, a); const one = new Map(), extra = []; for (const g of gs) { const k = twin(g), o = one.get(k); if (!o) one.set(k, g); else if (G.an.has(g.id) && !G.an.has(o.id)) { one.set(k, g); extra.push(o); } else extra.push(g); } // из двойников остаётся тот, у которого есть разбор
+      G.games = [...one.values()].sort((a, b) => b.end - a.end); G.left = !!G.meta?.left; for (const g of extra) G.an.delete(g.id); if (extra.length) await tx('readwrite', s => { for (const g of extra) for (const t of 'ga') s ? s.delete(`${t}|${n}|${g.id}`) : ram.delete(`${t}|${n}|${g.id}`); }); } catch (e) { console.warn(e); } ping(); })();
 }
 export async function connectNick(raw) { const n = cleanNick(raw); if (!/^[\w-]{2,40}$/.test(n)) { G.err = 'miss'; ping(); return false; } await open(n); await refresh(); if (G.err === 'miss' || (G.err && !G.games.length)) { const e = G.err; opening = null; G.nick = ''; G.err = e; ping(); return false; } setting('nick', n); return true; }
 // ---------- партии из файла: PGN с chess.com, ответ его API или файл Форпоста
@@ -74,8 +76,8 @@ export async function importFiles(files, nick = '') { // {n, add} или {err}
   if (!raw.length) return { err: 'В файле нет партий. Нужен файл PGN с chess.com.' };
   const who = new Map(); for (const j of raw) for (const p of [j.white, j.black]) { const k = p.username.toLowerCase(); who.set(k, (who.get(k) || 0) + 1); }
   let n = pack?.nick || cleanNick(nick); if (!who.has(n)) { const [a, b] = [...who].sort((x, y) => y[1] - x[1]); if (n || (b && a[1] === b[1])) return { err: n ? `В файле нет партий игрока ${n}.` : 'Непонятно, кто из игроков ты. Впиши ник и выбери файл ещё раз.' }; n = a[0]; }
-  if (G.nick !== n) { opening = null; await open(n); } const have = new Map(G.games.map(g => [g.id, g])), fresh = [];
-  for (const j of raw) { let g = null; try { if (j.fen === '') { const c = new Chess(); c.loadPgn(j.pgn); j.fen = c.fen(); } g = parse(j, n); } catch { } if (g && who.get(n) && [j.white, j.black].some(p => p.username.toLowerCase() === n) && !have.has(g.id)) { have.set(g.id, g); fresh.push(g); } }
+  if (G.nick !== n) { opening = null; await open(n); } const have = new Map(G.games.map(g => [g.id, g])), twins = new Set(G.games.map(twin)), fresh = [];
+  for (const j of raw) { let g = null; try { if (j.fen === '') { const c = new Chess(); c.loadPgn(j.pgn); j.fen = c.fen(); } g = parse(j, n); } catch { } if (g && who.get(n) && [j.white, j.black].some(p => p.username.toLowerCase() === n) && !have.has(g.id) && !twins.has(twin(g))) { have.set(g.id, g); twins.add(twin(g)); fresh.push(g); } }
   await put(fresh.map(g => [`g|${n}|${g.id}`, g])); G.games = [...have.values()].sort((a, b) => b.end - a.end); if (!G.games.length) return { err: 'В файле нет обычных партий.' };
   const last = new Date(G.games[0].end * 1000), mine = raw.flatMap(j => [j.white, j.black]).find(p => p.username.toLowerCase() === n), s = pack?.stats, pr = pack?.profile, old = G.meta;
   G.meta = { done: [], skipped: 0, left: false, stats: {}, ...old, n, name: pr?.url?.split('/').pop() || old?.name || mine?.username || n, pic: pr?.avatar || old?.pic || '', at: Date.now(), newest: old?.newest || `${API}${n}/games/${last.getUTCFullYear()}/${String(last.getUTCMonth() + 1).padStart(2, '0')}`, ...(s ? { stats: statsOf(s), tactics: s.tactics?.highest?.rating } : {}) };
