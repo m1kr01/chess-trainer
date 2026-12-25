@@ -6,7 +6,6 @@ import { openingPage, endgamePage } from './lesson.js';
 import { linePlayer } from './player.js';
 import { enginePlay } from './play.js';
 import { quiz } from './quiz.js';
-import { voices, canSpeak, speak } from './speech.js';
 
 export let index = { openings: [], endgames: [] };
 const cache = {};
@@ -73,16 +72,14 @@ function progress(view) {
   <div class="field"><span>Сила движка в партиях</span>${sel('level', LEVELS.map((x, i) => [i, x.name]), cs.level)}</div>
   <h2>Тренер Гамбит</h2>
   <div class="field"><span>Персонаж</span>${sel('coach', [['true', 'Показывать'], ['false', 'Скрыть']], cs.coach)}</div>
-  ${canSpeak ? `<div class="field"><span>Читает вслух</span>${sel('auto', [['false', 'По нажатию'], ['true', 'Сам']], cs.auto)}</div>
-  <div class="field"><span>Скорость речи</span>${sel('rate', [['0.85', 'Медленно'], ['1', 'Обычно'], ['1.2', 'Быстро']], cs.rate)}</div>
-  <div class="field"><label for="voice">Голос</label><select id="voice"></select></div>` : ''}
+  <div class="field"><span>Читает вслух</span>${sel('auto', [['false', 'По нажатию'], ['true', 'Сам']], cs.auto)}</div>
+  <div class="field"><span>Скорость речи</span>${sel('rate', [['0.9', 'Медленно'], ['1', 'Обычно'], ['1.2', 'Быстро']], cs.rate)}</div>
   <div class="field"><span>Звук ходов</span>${sel('sound', [['true', 'Включён'], ['false', 'Выключен']], cs.sound)}</div>
   <div class="preview">${mini('r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R')}</div>
   <p class="note2">${sync === 'on' ? 'Прогресс сохраняется в твоём аккаунте и виден на всех устройствах.' : sync === 'error' ? 'Не удалось сохранить прогресс в аккаунт. Он остался на этом устройстве, следующая запись повторит попытку.' : 'Прогресс сохраняется в этом браузере.'}</p>
   <button class="btn line" id="reset">Сбросить прогресс</button>
-  <p class="note2">Движок Stockfish 19 (GPLv3), доска Chessground (GPLv3), правила chess.js (BSD). Фигуры: Colin M.L. Burnett, Armando Hernandez Marroquin (GPLv2+), sadsnake1 (CC BY-NC-SA 4.0).</p></div>`;
+  <p class="note2">Движок Stockfish 19 (GPLv3), доска Chessground (GPLv3), правила chess.js (BSD). Фигуры: Colin M.L. Burnett, Armando Hernandez Marroquin (GPLv2+), sadsnake1 (CC BY-NC-SA 4.0). Голос: Silero TTS (CC BY-NC 4.0).</p></div>`;
   $$('[data-set]', view).forEach(b => b.onclick = () => { const k = b.dataset.set, v = b.dataset.val; setting(k, ['sound', 'coach', 'auto'].includes(k) ? v === 'true' : ['level', 'rate'].includes(k) ? +v : v); applyLook(); $$(`[data-set="${k}"]`, view).forEach(x => x.setAttribute('aria-pressed', x === b)); });
-  const vs = $('#voice', view); if (vs) { const fillV = () => { const v = voices(); vs.innerHTML = '<option value="">Лучший из доступных</option>' + v.map(x => `<option value="${esc(x.voiceURI)}"${x.voiceURI === cs.voice ? ' selected' : ''}>${esc(x.name)}</option>`).join(''); }; fillV(); speechSynthesis.onvoiceschanged = fillV; vs.onchange = () => { setting('voice', vs.value); speak('Привет! Я Гамбит. Ставь слона на f4 и ничего не бойся.'); }; }
   $('#reset', view).onclick = () => sheet('<h2>Сбросить весь прогресс?</h2><p>Выученные линии, решённые задания и репертуар удалятся на всех устройствах. Вернуть их нельзя.</p><div class="acts"><button class="btn danger" data-v="y">Сбросить</button><button class="btn line" data-x>Оставить</button></div>', (v, c) => { if (v) { resetAll(); c(); route(); toast('Прогресс сброшен'); } });
 }
 
