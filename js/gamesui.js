@@ -8,7 +8,7 @@ import { TAGS, replay } from './review.js';
 import { pos } from './analyse.js';
 import * as st from './stats.js';
 import { ratingChart } from './graph.js';
-import { sayMove, later } from './phrases.js';
+import { sayMove, later, vary } from './phrases.js';
 import { why } from './ideas.js';
 
 export const CLS = { rapid: 'Рапид', blitz: 'Блиц', bullet: 'Пуля', daily: 'По дням' };
@@ -25,7 +25,7 @@ export async function ownSet(sub) {
   return { id: 'my', own: true, name: sub ? (/^(live|daily)/.test(sub) ? 'Ошибки одной партии' : TAGS[sub.slice(2)] || 'Свои ошибки') : 'Свои ошибки', lines: [], questions: L.map(({ g, m, key }) => { const p = replay(g.m)[m.i - 1]; return { get d() { return OWN; }, fen: m.fen, me: g.me, prev: p || null, key, trap: m.san, was: m.san, game: g, ok: new Map([[m.best, own1(m, g)]]) }; }) };
 }
 const own1 = (m, g) => { // пояснение считается, когда понадобится
-  let r = null; const get = () => r ||= (() => { const E = G.an.get(g.id).E, mv = replay(g.m)[m.i], w = why(m.fen, mv.from + mv.to + (mv.promotion || ''), E[m.i][2].split(' '), mv.after, E[m.i + 1][2].split(' ').filter(Boolean), (q => q?.captured ? q.to : null)(replay(g.m)[m.i - 1])), L = m.say.filter(([t]) => !/^(Лучше было|Сильнейший|На этот ход|Времени|Прямых потерь|Здесь можно было выиграть)/.test(t)), won = m.say.map(later).find(Boolean), good = won && !w.good.some(x => x.k === 'take') ? [...w.good, won] : w.good, all = [...L, ...w.bad, ...w.reply].slice(0, 4), b = ru(m.best); return { n: `В партии было ${ru(m.san)}. ${all.map(x => x[0]).join(' ')}`, v: ['В партии было', sayMove(ru(m.san)), ...all.flatMap(x => x[1])], more: { n: `Идея ${b}: ${good.map(x => x[0]).join(' ')}`, v: ['Идея хода', sayMove(b), ...good.flatMap(x => x[1])] } }; })();
+  let r = null; const get = () => r ||= (() => { const E = G.an.get(g.id).E, mv = replay(g.m)[m.i], w0 = why(m.fen, mv.from + mv.to + (mv.promotion || ''), E[m.i][2].split(' '), mv.after, E[m.i + 1][2].split(' ').filter(Boolean), (q => q?.captured ? q.to : null)(replay(g.m)[m.i - 1])), V = L => L.map((y, n) => vary(y, m.i + n)), w = { bad: V(w0.bad), good: V(w0.good), reply: V(w0.reply) }, L = m.say.filter(([t]) => !/^(Лучше было|Сильнейший|На этот ход|Времени|Прямых потерь|Здесь можно было выиграть)/.test(t)), won = m.say.map(later).find(Boolean), good = won && !w.good.some(x => x.k === 'take') ? [...w.good, won] : w.good, all = [...L, ...w.bad, ...w.reply].slice(0, 4), b = ru(m.best); return { n: `В партии было ${ru(m.san)}. ${all.map(x => x[0]).join(' ')}`, v: ['В партии было', sayMove(ru(m.san)), ...all.flatMap(x => x[1])], more: { n: `Идея ${b}: ${good.map(x => x[0]).join(' ')}`, v: ['Идея хода', sayMove(b), ...good.flatMap(x => x[1])] } }; })();
   return { get n() { return get().n; }, get v() { return get().v; }, get more() { return get().more; }, lines: [] };
 };
 const OWN = { id: 'my', name: 'Свои ошибки', lines: [] };
