@@ -9,7 +9,7 @@ import { coach, autoRead } from './coach.js';
 import { stop } from './engine.js';
 import { sayMove } from './phrases.js';
 
-const note = x => x.n ? `<p${x.v ? ` data-v="${esc(x.v.join('|'))}"` : ''}>${esc(x.n)}</p>` : '';
+const note = x => x.n ? `<p${x.v ? ` data-v="${esc(x.v.join('|'))}"` : ''}>${esc(x.n)}</p>${x.more ? note(x.more) : ''}` : '';
 const SIZE = 10, any = a => a[Math.random() * a.length | 0];
 function questions(d) { // все позиции, где ходит ученик, без повторов
   if (d.questions) return d.questions;
