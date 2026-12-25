@@ -14,7 +14,7 @@ const art = `<svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="6
 </g></g></svg>`;
 // mood: '' | happy | oops | think
 export const coach = (mood = '') => `<button class="coach${S.set.coach === false ? ' plain' : ''}" data-coach data-mood="${mood}" aria-label="Прочитать вслух">${S.set.coach === false ? '' : art.replaceAll('cc', 'c' + Math.random().toString(36).slice(2, 7))}<span class="spk">${icon('voice')}</span></button>`;
-const linesOf = b => [...(b.closest('[data-say]') || b.parentElement).querySelectorAll('h2,h3,p')].filter(e => !e.closest('[data-mute],.eng,.vd,.reply,.xp') && e.offsetParent).map(e => { const x = e.cloneNode(true); x.querySelectorAll('small,button,svg').forEach(y => y.remove()); return x.textContent.trim(); }).filter(Boolean);
+const linesOf = b => [...(b.closest('[data-say]') || b.parentElement).querySelectorAll('h2,h3,p')].filter(e => !e.closest('[data-mute],.eng,.vd,.reply,.xp') && e.offsetParent).map(e => { if (e.dataset.v) return e.dataset.v.split('|'); const x = e.cloneNode(true); x.querySelectorAll('small,button,svg').forEach(y => y.remove()); return x.textContent.trim(); }).flat().filter(Boolean);
 export async function read(root, quiet) { const b = root?.querySelector?.('[data-coach]') || root; if (!b) return; const r = await speak(linesOf(b)); if (r !== 'ok' && !quiet) toast(r === 'none' ? 'Для этого текста записи нет.' : 'Озвучка не загрузилась. Проверь интернет.'); }
 export const autoRead = root => { if (S.set.auto) read(root, true); };
 addEventListener('click', e => { const b = e.target.closest?.('[data-coach]'); if (b) { if (talking()) hush(); else read(b); } });

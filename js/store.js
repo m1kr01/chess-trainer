@@ -43,7 +43,7 @@ export function grade(o, l, errors) { // errors: число ошибок и по
   S.cards[id] = { box, due, runs: (c.runs || 0) + 1, t: Date.now() }; mark(); save(); return S.cards[id];
 }
 export function drillDone(id, ok) { const d = S.drills[id] || { ok: 0, tries: 0 }; S.drills[id] = { ok: d.ok + (ok ? 1 : 0), tries: d.tries + 1, t: Date.now() }; if (ok) mark(); save(); }
-export function quizDone(k, ok) { const q = S.quiz[k] || { ok: 0, no: 0 }; S.quiz[k] = { ok: q.ok + (ok ? 1 : 0), no: q.no + (ok ? 0 : 1), last: ok, t: Date.now() }; mark(); save(); }
+export function quizDone(k, ok) { const q = S.quiz[k] || { ok: 0, no: 0 }, late = !q.due || q.due <= day(), box = ok ? Math.min((q.box || 0) + (late ? 1 : 0), GAPS.length - 1) : 0; S.quiz[k] = { ok: q.ok + (ok ? 1 : 0), no: q.no + (ok ? 0 : 1), last: ok, box, due: ok ? (late ? day(GAPS[box]) : q.due) : day(), t: Date.now() }; mark(); save(); }
 export function toggleFav(id) { const on = !S.fav[id]?.on; S.fav[id] = { on, t: Date.now() }; save(); return on; }
 export const isFav = id => !!S.fav[id]?.on;
 export function setting(k, v) { S.set[k] = v; S.set.t = Date.now(); save(); }

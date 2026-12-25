@@ -6,13 +6,16 @@ import { openingPage, endgamePage } from './lesson.js';
 import { linePlayer } from './player.js';
 import { enginePlay } from './play.js';
 import { quiz } from './quiz.js';
+import { gamesPage, todayBlock, ownSet } from './gamesui.js';
+import { matchPage } from './match.js';
+import { open as openGames, G } from './games.js';
 
 export let index = { openings: [], endgames: [] };
 const cache = {};
 export const load = (kind, id) => cache[kind + id] ||= fetch(`data/${kind}/${id}.json`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { delete cache[kind + id]; throw e; });
 export const go = h => { if (location.hash.slice(1) === h) route(); else location.hash = h; };
 
-const TABS = [['today', 'Сегодня', 'today'], ['openings', 'Дебюты', 'openings'], ['endings', 'Эндшпили', 'endings'], ['progress', 'Прогресс', 'progress']];
+const TABS = [['today', 'Сегодня', 'today'], ['openings', 'Дебюты', 'openings'], ['endings', 'Эндшпили', 'endings'], ['games', 'Партии', 'games'], ['progress', 'Прогресс', 'progress']];
 const GROUPS = { white: 'За белых', 'vs-e4': 'Против 1.e4', 'vs-d4': 'Против 1.d4' };
 const EG = { mates: 'Маты', pawn: 'Пешечные', rook: 'Ладейные', minor: 'Лёгкие фигуры', queen: 'Ферзевые' };
 const LV = ['', 'простой', 'средний', 'сложный'];
@@ -39,6 +42,7 @@ function today(view) {
   </div></section>
   <div class="wrap">
     ${done ? `<p class="pulse"><b>${done}</b> ${plural(done, 'подход', 'подхода', 'подходов')} сегодня${st > 1 ? `, <b>${st}</b> ${plural(st, 'день', 'дня', 'дней')} подряд` : ''}</p>` : ''}
+    ${todayBlock()}
     ${d ? `<h2>Эндшпиль дня</h2><a class="item big" href="#d-${d.e.id}--${d.d.id}">${mini(d.d.fen, d.d.side)}<span><b>${esc(d.d.name)}</b><small>${esc(d.e.name)}. ${d.d.goal === 'win' ? 'Нужно выиграть' : 'Нужно удержать ничью'} против движка.</small></span>${icon('next')}</a>` : ''}
     <h2>Твой репертуар</h2>${index.openings.some(o => isFav(o.id)) ? `<a class="btn wide" href="#q-mix">${icon('play')}Тест: как ответишь?</a>` : ''}<ul class="slots">${Object.keys(GROUPS).map(slot).join('')}</ul>
   </div>`;
@@ -87,23 +91,26 @@ let leave = null, at = '';
 async function route() {
   const h = location.hash.slice(1) || 'today', view = $('#view'); if (at) mem['y' + at] = view.scrollTop;
   leave?.(); leave = null; dismissSheet(); at = h;
-  const deep = /^([oelgdq])-(.+?)(?:--(.+))?$/.exec(h), focus = h === 'review' || !!deep;
+  const deep = /^([oelgdqm])-(.+?)(?:--(.+))?$/.exec(h), focus = h === 'review' || !!deep;
   document.body.classList.toggle('focus', focus);
-  const tab = deep ? ('ed'.includes(deep[1]) || index.endgames.some(e => e.id === deep[2]) ? 'endings' : deep[2] === 'mix' ? 'today' : 'openings') : h === 'review' ? 'today' : h;
+  const tab = deep ? (deep[1] === 'm' || deep[2] === 'my' ? 'games' : 'ed'.includes(deep[1]) || index.endgames.some(e => e.id === deep[2]) ? 'endings' : deep[2] === 'mix' ? 'today' : 'openings') : h === 'review' ? 'today' : h;
   $$('#tabs a').forEach(a => a.toggleAttribute('data-on', a.hash === '#' + tab) || (a.hash === '#' + tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   view.className = focus ? 'full' : '';
   try {
     if (h === 'review') { leave = await linePlayer(view, { review: true }); }
     else if (deep) {
       const [, k, id, sub] = deep;
+      if (k === 'm') { const f = await matchPage(view, id, mem); if (at !== h) { f(); return; } leave = f; return; }
       if (k === 'o') leave = openingPage(view, await load('openings', id), mem);
       else if (k === 'e') leave = endgamePage(view, await load('endgames', id), mem);
       else if (k === 'l') leave = await linePlayer(view, { oid: id, lid: sub });
+      else if (k === 'q' && id === 'my') { const d = await ownSet(sub); if (at !== h) return; if (!d.questions.length) return go('games'); leave = quiz(view, [d], sub && !/^[tp]-/.test(sub) ? 'm-' + sub : 'games'); }
       else if (k === 'q') { const eg = index.endgames.some(e => e.id === id), ids = id === 'mix' ? index.openings.filter(o => isFav(o.id)).map(o => o.id) : [id]; if (!ids.length) return go('openings'); leave = quiz(view, await Promise.all(ids.map(x => load(eg ? 'endgames' : 'openings', x))), id === 'mix' ? 'today' : (eg ? 'e-' : 'o-') + id); }
       else if (k === 'g') { const o = await load('openings', id); leave = enginePlay(view, { opening: o, line: o.lines.find(l => l.id === sub) }); }
       else if (k === 'd') { const e = await load('endgames', id); leave = enginePlay(view, { endgame: e, drill: e.drills.find(d => d.id === sub) }); }
       if (at !== h) { leave?.(); return; }
-    } else ({ today, openings, endings, progress }[h] || today)(view);
+    } else if (h === 'games') leave = gamesPage(view, mem);
+    else ({ today, openings, endings, progress }[h] || today)(view);
   } catch (e) {
     console.error(e); view.innerHTML = '<div class="wrap empty"><h1>Не открылось</h1><p>Материал не загрузился. Проверь связь и попробуй ещё раз.</p><button class="btn" id="again">Повторить</button><a class="btn line" href="#today">На главную</a></div>'; $('#again', view).onclick = route;
   }
@@ -111,7 +118,7 @@ async function route() {
 }
 $('#tabs').innerHTML = TABS.map(([h, n, i]) => `<a href="#${h}">${icon(i)}<span>${n}</span></a>`).join('');
 applyLook(); addEventListener('hashchange', route);
-fetch('data/index.json').then(r => r.json()).then(j => { index = j; route(); connect(); onSync(() => { applyLook(); if (['', 'today', 'openings', 'endings', 'progress'].includes(location.hash.slice(1))) route(); }); })
+fetch('data/index.json').then(r => r.json()).then(j => { index = j; route(); if (S.set.nick) openGames().then(() => { if (['', 'today'].includes(location.hash.slice(1)) && G.games.length) route(); }); connect(); onSync(() => { applyLook(); if (['', 'today', 'openings', 'endings', 'progress'].includes(location.hash.slice(1))) route(); }); })
   .catch(() => { $('#view').innerHTML = '<div class="wrap empty"><h1>Нет связи</h1><p>Не получилось загрузить материалы. Обнови страницу.</p></div>'; });
 // Работа без интернета (на странице в Claude недоступна) и просьба к браузеру не стирать прогресс.
 if (!window.claude && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
