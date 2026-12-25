@@ -8,6 +8,7 @@ const NAMES = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: '
 export function applyLook() {
   document.documentElement.dataset.pieces = ['cburnett', 'merida', 'staunty'].includes(S.set.pieces) ? S.set.pieces : 'cburnett';
   document.documentElement.dataset.board = S.set.board;
+  document.documentElement.dataset.coords = ['off', 'in', 'out'].includes(S.set.coords) ? S.set.coords : 'in';
 }
 
 // Статичная доска для обложек: без скриптов, только разметка.
