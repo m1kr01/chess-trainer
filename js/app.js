@@ -73,6 +73,7 @@ function progress(view) {
   <h2>Настройки</h2>
   <div class="field"><span>Фигуры</span>${sel('pieces', [['cburnett', 'Классика'], ['merida', 'Мерида'], ['staunty', 'Стаунтон']], cs.pieces)}</div>
   <div class="field"><span>Доска</span>${sel('board', [['green', 'Турнирная'], ['wood', 'Дерево'], ['blue', 'Синяя']], cs.board)}</div>
+  <div class="field"><span>Буквы и цифры у доски</span>${sel('coords', [['off', 'Выключены'], ['in', 'На клетках'], ['out', 'Вокруг доски']], cs.coords)}</div>
   <div class="field"><span>Сила движка в партиях</span>${sel('level', LEVELS.map((x, i) => [i, x.name]), cs.level)}</div>
   <h2>Тренер Гамбит</h2>
   <div class="field"><span>Персонаж</span>${sel('coach', [['true', 'Показывать'], ['false', 'Скрыть']], cs.coach)}</div>

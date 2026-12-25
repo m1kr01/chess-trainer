@@ -1,6 +1,6 @@
 // Прогресс: хранится в браузере и, если доступно, в базе страницы (одинаковый на телефоне и компьютере).
 const KEY = 'forpost-v1', GAPS = [0, 1, 3, 7, 16, 35, 90];
-const blank = () => ({ v: 1, cards: {}, drills: {}, quiz: {}, days: {}, fav: {}, set: { t: 0, pieces: 'cburnett', board: 'green', sound: true, level: 2, coach: true, auto: false, rate: 1 }, reset: 0 });
+const blank = () => ({ v: 1, cards: {}, drills: {}, quiz: {}, days: {}, fav: {}, set: { t: 0, pieces: 'cburnett', board: 'green', coords: 'in', sound: true, level: 2, coach: true, auto: false, rate: 1 }, reset: 0 });
 export let S = blank();
 try { const j = JSON.parse(localStorage.getItem(KEY)); if (j?.v === 1) S = { ...blank(), ...j, set: { ...blank().set, ...j.set } }; } catch { }
 

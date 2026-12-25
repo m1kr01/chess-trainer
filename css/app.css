@@ -63,6 +63,8 @@ cg-board square.check{background:radial-gradient(#ff2a12 0,#e2402bb0 45%,transpa
 cg-board square.mark{box-shadow:inset 0 0 0 4px #f0a400;border-radius:3px}cg-board square.wrong{background:#e2402b99}
 .cg-wrap coords{font:600 10px/1 "Golos Text",sans-serif;opacity:1}.cg-wrap coords coord{color:#10201acc}
 .cg-wrap coords,.cg-wrap coords coord{text-transform:lowercase!important}.cg-wrap coords.files{left:0;bottom:2px;height:10px;width:100%;text-align:right}.cg-wrap coords.files coord{padding-right:3px}.cg-wrap coords.ranks{right:auto;left:2px;top:0;width:10px}.cg-wrap coords.ranks coord{transform:none;padding-top:3px}
+[data-coords=off] .cg-wrap coords{display:none}
+[data-coords=out] .stage .cg-wrap{width:calc(var(--b) - 20px);height:calc(var(--b) - 20px);margin:0 0 20px calc((100% - var(--b))/2 + 20px)}[data-coords=out] .cg-wrap coords{font-size:14px}[data-coords=out] .cg-wrap coords coord{color:#f3f6ef;padding:0;text-align:center}[data-coords=out] .cg-wrap coords.files{bottom:-17px;height:14px}[data-coords=out] .cg-wrap coords.ranks{left:-20px;width:20px}[data-coords=out] .cg-wrap coords.ranks coord{display:flex;align-items:center;justify-content:center}
 
 /* урок */
 .lesson{height:100%;display:flex;flex-direction:column;max-width:1120px;margin:0 auto}
@@ -159,7 +161,7 @@ select{width:100%;min-height:48px;border-radius:12px;border:0;background:var(--p
 @media(max-width:359px){.seg button{font-size:14px;padding:0 3px}.btn{padding:0 12px}}
 /* широкий экран и телефон боком: доска слева, текст справа */
 @media(min-width:820px),(orientation:landscape) and (max-height:520px){
-  :root{--b:min(54vw,100dvh - 100px,620px)}
+  :root{--b:min(54vw,100dvh - 100px,620px)}[data-coords=out] .stage .cg-wrap{margin-left:20px}[data-coords=out] .cg-wrap coords coord{color:var(--ink)}
   .lesson{display:grid;grid-template:auto minmax(0,1fr)/auto minmax(0,1fr);column-gap:8px;padding:0 12px}.top{grid-column:1/-1}.stage{background:none;padding-bottom:12px}
   .cards article{padding-top:20px}
 }
