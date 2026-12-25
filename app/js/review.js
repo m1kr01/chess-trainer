@@ -23,7 +23,7 @@ export async function analyse(g, team, { step, alive = () => true } = {}) {
 }
 
 const bal = (c, me) => { let s = 0; for (const r of c.board()) for (const x of r) if (x) s += (x.color === me ? 1 : -1) * VAL[x.type]; return s; };
-function gain(fen, pv) { // что получает ходящий по главному варианту: n в итоге, f сразу после первого размена, caps: что взято
+export function gain(fen, pv) { // что получает ходящий по главному варианту: n в итоге, f сразу после первого размена, caps: что взято
   const c = new Chess(fen), me = c.turn(), b0 = bal(c, me), caps = new Set(), lost = new Set(); let last = b0, first = null; const L = pv.split(' ').filter(Boolean);
   for (let i = 0; i < L.length; i++) { let m; try { m = c.move(mv(L[i])); } catch { break; } if (m.captured) (i % 2 ? lost : caps).add(m.captured); const next = L[i + 1]; if (!(next && c.get(next.slice(2, 4)))) { last = bal(c, me); first ??= last; } }
   return { n: last - b0, f: (first ?? last) - b0, caps, lost };

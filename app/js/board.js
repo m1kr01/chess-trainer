@@ -46,6 +46,7 @@ export class Board {
     if (p?.type === 'p' && (to[1] === '8' || to[1] === '1')) { promotion = await askPromotion(p.color); if (!promotion) { this.cg.set({ fen: this.fen, turnColor: p.color === 'w' ? 'white' : 'black' }); this.onCancel?.(); return; } }
     const m = c.move({ from, to, promotion }); this.onMove?.(m, c.fen());
   }
+  draw(shapes) { this.cg.setAutoShapes(shapes); }
   flip() { this.side = this.side === 'white' ? 'black' : 'white'; this.cg.set({ orientation: this.side }); }
   destroy() { this.ro.disconnect(); this.cg.destroy(); }
 }
