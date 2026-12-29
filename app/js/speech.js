@@ -18,6 +18,7 @@ export function voiceKey(text) { let a = 0xdeadbeef, b = 0x41c6ce57; for (const 
 
 let token = 0, audio = null, list = null;
 const have = () => list ||= fetch('audio/index.json').then(r => { if (!r.ok) throw 0; return r.json(); }).then(a => new Set(a)).catch(() => { list = null; return new Set(); });
+export const recorded = async t => (await have()).has(voiceKey(spoken(t)));
 const mark = on => document.documentElement.classList.toggle('speaking', on);
 export const talking = () => document.documentElement.classList.contains('speaking');
 export function hush() { token++; mark(false); audio?.pause(); }

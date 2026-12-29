@@ -1,7 +1,7 @@
 // Собирает app/sw.js: список файлов для работы без интернета и версию по их содержимому.
 import fs from 'node:fs';import path from 'node:path';import crypto from 'node:crypto';import {root} from './lib.mjs';
 const app=path.join(root,'app'),ls=d=>fs.readdirSync(path.join(app,d)).map(f=>d+'/'+f),ix=JSON.parse(fs.readFileSync(path.join(app,'data/index.json')));
-const files=['index.html','manifest.webmanifest','data/index.json','audio/index.json',...['css','js','icons','vendor'].flatMap(ls).filter(f=>!/asm\.js|LICENSE/.test(f)),...ix.openings.map(o=>`data/openings/${o.id}.json`),...ix.endgames.map(e=>`data/endgames/${e.id}.json`)];
+const files=['index.html','manifest.webmanifest','data/index.json','audio/index.json',...['css','js','fonts','icons','vendor'].flatMap(ls).filter(f=>!/asm\.js|LICENSE/.test(f)),...ix.openings.flatMap(o=>[`data/openings/${o.id}.json`,`data/alts/${o.id}.json`]),...ix.endgames.map(e=>`data/endgames/${e.id}.json`)];
 const h=crypto.createHash('sha256');for(const f of files)h.update(f).update(fs.readFileSync(path.join(app,f)));const v=h.digest('hex').slice(0,12);
 fs.writeFileSync(path.join(app,'sw.js'),`// Создан tools/build-sw.mjs, руками не править.
 const CACHE = 'forpost-${v}', FONTS = 'forpost-fonts', VOICE = 'forpost-voice-1'; // VOICE сменить при новом голосе

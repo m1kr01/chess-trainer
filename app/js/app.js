@@ -1,5 +1,5 @@
-import { $, $$, esc, icon, plural, sheet, dismissSheet, toast } from './ui.js';
-import { S, card, isDue, isFav, toggleFav, connect, onSync, sync, streak, day, setting, resetAll } from './store.js';
+import { $, $$, esc, icon, ru, plural, sheet, dismissSheet, toast } from './ui.js';
+import { S, card, isDue, isFav, toggleFav, connect, onSync, sync, streak, day, setting, resetAll, backup, restore, full } from './store.js';
 import { applyLook, mini } from './board.js';
 import { LEVELS } from './engine.js';
 import { openingPage, endgamePage } from './lesson.js';
@@ -9,6 +9,7 @@ import { quiz } from './quiz.js';
 import { gamesPage, todayBlock, ownSet } from './gamesui.js';
 import { matchPage } from './match.js';
 import { open as openGames, G } from './games.js';
+import { st, keep, drop, openNow } from './nav.js';
 
 export let index = { openings: [], endgames: [] };
 const cache = {};
@@ -52,7 +53,7 @@ function today(view) {
 function openings(view) {
   const g = mem.group ||= 'white';
   view.innerHTML = `<div class="wrap"><h1>Дебюты</h1><div class="seg" role="group" aria-label="За кого играешь">${Object.entries(GROUPS).map(([k, v]) => `<button aria-pressed="${k === g}" data-g="${k}">${v}</button>`).join('')}</div>
-  <div class="list">${index.openings.filter(o => o.group === g).map(o => { const n = learned(o); return `<a class="item" href="#o-${o.id}">${mini(o.fen, o.side)}<span><b>${esc(o.name)}${isFav(o.id) ? `<em title="В репертуаре">${icon('star')}</em>` : ''}</b><small>${esc(o.tagline)}</small><small class="meta">${LV[o.level]} · ${n ? `${n} из ${o.lines.length}` : `${o.lines.length} ${plural(o.lines.length, 'линия', 'линии', 'линий')}`}</small>${n ? bar(n, o.lines.length) : ''}</span></a>`; }).join('')}</div></div>`;
+  <div class="list">${index.openings.filter(o => o.group === g).map(o => { const n = learned(o); return `<a class="item" href="#o-${o.id}">${mini(o.fen, o.side)}<span><b>${esc(o.name)}${isFav(o.id) ? `<em title="В репертуаре">${icon('star')}</em>` : ''}</b><small class="mv1">${(o.mv || []).map((m, i) => (i % 2 ? '' : i / 2 + 1 + '.') + ru(m)).join(' ')}</small><small>${esc(o.tagline)}</small><small class="meta"><i class="lv" data-l="${o.level}" aria-hidden="true"></i>${LV[o.level]} · ${n ? `${n} из ${o.lines.length}` : `${o.lines.length} ${plural(o.lines.length, 'линия', 'линии', 'линий')}`}</small>${n ? bar(n, o.lines.length) : ''}</span></a>`; }).join('')}</div></div>`;
   $$('[data-g]', view).forEach(b => b.onclick = () => { mem.group = b.dataset.g; openings(view); $(`[data-g="${mem.group}"]`, view).focus(); });
 }
 
@@ -74,6 +75,7 @@ function progress(view) {
   <div class="field"><span>Фигуры</span>${sel('pieces', [['cburnett', 'Классика'], ['merida', 'Мерида'], ['staunty', 'Стаунтон']], cs.pieces)}</div>
   <div class="field"><span>Доска</span>${sel('board', [['green', 'Турнирная'], ['wood', 'Дерево'], ['blue', 'Синяя']], cs.board)}</div>
   <div class="field"><span>Буквы и цифры у доски</span>${sel('coords', [['off', 'Выключены'], ['in', 'На клетках'], ['out', 'Вокруг доски']], cs.coords)}</div>
+  <div class="field"><span>Размер текста</span>${sel('text', [['norm', 'Обычный'], ['big', 'Крупный']], cs.text)}</div>
   <div class="field"><span>Сила движка в партиях</span>${sel('level', LEVELS.map((x, i) => [i, x.name]), cs.level)}</div>
   <h2>Тренер Гамбит</h2>
   <div class="field"><span>Персонаж</span>${sel('coach', [['true', 'Показывать'], ['false', 'Скрыть']], cs.coach)}</div>
@@ -82,43 +84,45 @@ function progress(view) {
   <div class="field"><span>Звук ходов</span>${sel('sound', [['true', 'Включён'], ['false', 'Выключен']], cs.sound)}</div>
   <div class="preview">${mini('r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R')}</div>
   <p class="note2">${sync === 'on' ? 'Прогресс сохраняется в твоём аккаунте и виден на всех устройствах.' : sync === 'error' ? 'Не удалось сохранить прогресс в аккаунт. Он остался на этом устройстве, следующая запись повторит попытку.' : 'Прогресс сохраняется в этом браузере.'}</p>
+  ${full ? '<p class="err">Браузер не даёт сохранить прогресс: память заполнена. Скачай копию и освободи место.</p>' : ''}<div class="acts"><button class="btn line" id="bk">Скачать копию</button><label class="btn line filepick">Восстановить<input type="file" id="rs" accept=".json,application/json"></label></div>
   <button class="btn line" id="reset">Сбросить прогресс</button>
   <p class="note2">Движок Stockfish 19 (GPLv3), доска Chessground (GPLv3), правила chess.js (BSD). Фигуры: Colin M.L. Burnett, Armando Hernandez Marroquin (GPLv2+), sadsnake1 (CC BY-NC-SA 4.0). Голос: Silero TTS (CC BY-NC 4.0).</p></div>`;
   $$('[data-set]', view).forEach(b => b.onclick = () => { const k = b.dataset.set, v = b.dataset.val; setting(k, ['sound', 'coach', 'auto'].includes(k) ? v === 'true' : ['level', 'rate'].includes(k) ? +v : v); applyLook(); $$(`[data-set="${k}"]`, view).forEach(x => x.setAttribute('aria-pressed', x === b)); });
+  $('#bk', view).onclick = async () => { const f = new File([backup()], `forpost-${day()}.json`, { type: 'application/json' }); if (navigator.canShare?.({ files: [f] }) && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } } const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+  $('#rs', view).onchange = async e => { const f = e.target.files[0]; if (!f) return; try { restore(await f.text()); applyLook(); route(); toast('Прогресс восстановлен'); } catch { toast('Это не копия прогресса Форпоста'); e.target.value = ''; } };
   $('#reset', view).onclick = () => sheet('<h2>Сбросить весь прогресс?</h2><p>Выученные линии, решённые задания и репертуар удалятся на всех устройствах. Вернуть их нельзя.</p><div class="acts"><button class="btn danger" data-v="y">Сбросить</button><button class="btn line" data-x>Оставить</button></div>', (v, c) => { if (v) { resetAll(); c(); route(); toast('Прогресс сброшен'); } });
 }
 
-let leave = null, at = '';
+let leave = null, at = '', turn = 0; const STALE = Symbol('ушли со страницы');
 async function route() {
   const h = location.hash.slice(1) || 'today', view = $('#view'); if (at) mem['y' + at] = view.scrollTop;
-  leave?.(); leave = null; dismissSheet(); at = h;
+  if (st().from === undefined) keep({ from: at && at !== h ? '#' + at : '' }); drop(); leave?.(); leave = null; dismissSheet(); at = h;
   const deep = /^([oelgdqm])-(.+?)(?:--(.+))?$/.exec(h), focus = h === 'review' || !!deep;
   document.body.classList.toggle('focus', focus);
   const tab = deep ? (deep[1] === 'm' || deep[2] === 'my' ? 'games' : 'ed'.includes(deep[1]) || index.endgames.some(e => e.id === deep[2]) ? 'endings' : deep[2] === 'mix' ? 'today' : 'openings') : h === 'review' ? 'today' : h;
   $$('#tabs a').forEach(a => a.toggleAttribute('data-on', a.hash === '#' + tab) || (a.hash === '#' + tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
-  view.className = focus ? 'full' : '';
+  view.className = focus ? 'full' : ''; const my = ++turn, live = () => my === turn, get = async (k, id) => { const d = await load(k, id); if (!live()) throw STALE; return d; };
   try {
-    if (h === 'review') { leave = await linePlayer(view, { review: true }); }
+    if (h === 'review') { const f = await linePlayer(view, { review: true, live }); if (!live()) return f(); leave = f; }
     else if (deep) {
       const [, k, id, sub] = deep;
-      if (k === 'm') { const f = await matchPage(view, id, mem); if (at !== h) { f(); return; } leave = f; return; }
-      if (k === 'o') leave = openingPage(view, await load('openings', id), mem);
-      else if (k === 'e') leave = endgamePage(view, await load('endgames', id), mem);
-      else if (k === 'l') leave = await linePlayer(view, { oid: id, lid: sub });
-      else if (k === 'q' && id === 'my') { const d = await ownSet(sub); if (at !== h) return; if (!d.questions.length) return go('games'); leave = quiz(view, [d], sub && !/^[tp]-/.test(sub) ? 'm-' + sub : 'games'); }
-      else if (k === 'q') { const eg = index.endgames.some(e => e.id === id), ids = id === 'mix' ? index.openings.filter(o => isFav(o.id)).map(o => o.id) : [id]; if (!ids.length) return go('openings'); leave = quiz(view, await Promise.all(ids.map(x => load(eg ? 'endgames' : 'openings', x))), id === 'mix' ? 'today' : (eg ? 'e-' : 'o-') + id); }
-      else if (k === 'g') { const o = await load('openings', id); leave = enginePlay(view, { opening: o, line: o.lines.find(l => l.id === sub) }); }
-      else if (k === 'd') { const e = await load('endgames', id); leave = enginePlay(view, { endgame: e, drill: e.drills.find(d => d.id === sub) }); }
-      if (at !== h) { leave?.(); return; }
+      if (k === 'm') { const f = await matchPage(view, id, mem, live); if (!live()) return f(); leave = f; return; }
+      if (k === 'o') leave = openingPage(view, await get('openings', id), mem);
+      else if (k === 'e') leave = endgamePage(view, await get('endgames', id), mem);
+      else if (k === 'l') { const f = await linePlayer(view, { oid: id, lid: sub, live }); if (!live()) return f(); leave = f; }
+      else if (k === 'q' && id === 'my') { const d = await ownSet(sub); if (!live()) return; if (!d.questions.length) return go('games'); leave = quiz(view, [d], sub && !/^[tp]-/.test(sub) ? 'm-' + sub : 'games'); }
+      else if (k === 'q') { const eg = index.endgames.some(e => e.id === id), ids = id === 'mix' ? index.openings.filter(o => isFav(o.id)).map(o => o.id) : [id]; if (!ids.length) return go('openings'); leave = quiz(view, await Promise.all(ids.map(x => get(eg ? 'endgames' : 'openings', x))), id === 'mix' ? 'today' : (eg ? 'e-' : 'o-') + id); }
+      else if (k === 'g') { const o = await get('openings', id); leave = enginePlay(view, { opening: o, line: o.lines.find(l => l.id === sub) }); }
+      else if (k === 'd') { const e = await get('endgames', id); leave = enginePlay(view, { endgame: e, drill: e.drills.find(d => d.id === sub) }); }
     } else if (h === 'games') leave = gamesPage(view, mem);
     else ({ today, openings, endings, progress }[h] || today)(view);
   } catch (e) {
-    console.error(e); view.innerHTML = '<div class="wrap empty"><h1>Не открылось</h1><p>Материал не загрузился. Проверь связь и попробуй ещё раз.</p><button class="btn" id="again">Повторить</button><a class="btn line" href="#today">На главную</a></div>'; $('#again', view).onclick = route;
+    if (!live()) return; console.error(e); view.innerHTML = '<div class="wrap empty"><h1>Не открылось</h1><p>Материал не загрузился. Проверь связь и попробуй ещё раз.</p><button class="btn" id="again">Повторить</button><a class="btn line" href="#today">На главную</a></div>'; $('#again', view).onclick = route;
   }
   if (!focus) view.scrollTop = mem['y' + h] || 0;
 }
 $('#tabs').innerHTML = TABS.map(([h, n, i]) => `<a href="#${h}">${icon(i)}<span>${n}</span></a>`).join('');
-applyLook(); addEventListener('hashchange', route);
+applyLook(); addEventListener('hashchange', route); addEventListener('popstate', () => { if (st().xp && !openNow() && (location.hash.slice(1) || 'today') === at) route(); }); // «Вперёд» снова открывает разбор
 fetch('data/index.json').then(r => r.json()).then(j => { index = j; route(); if (S.set.nick) openGames().then(() => { if (['', 'today'].includes(location.hash.slice(1)) && G.games.length) route(); }); connect(); onSync(() => { applyLook(); if (['', 'today', 'openings', 'endings', 'progress'].includes(location.hash.slice(1))) route(); }); })
   .catch(() => { $('#view').innerHTML = '<div class="wrap empty"><h1>Нет связи</h1><p>Не получилось загрузить материалы. Обнови страницу.</p></div>'; });
 // Работа без интернета (на странице в Claude недоступна) и просьба к браузеру не стирать прогресс.

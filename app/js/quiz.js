@@ -1,5 +1,5 @@
 // Тест «Как ответишь?»: соперник делает ход, ты отвечаешь. Другой хороший ход тоже засчитывается.
-import { $, $$, esc, icon, ru, plural, sound, ownError } from './ui.js';
+import { $, $$, esc, rich, icon, ru, plural, sound, ownError } from './ui.js';
 import { Board, Chess, arrows, pvText } from './board.js';
 import { S, quizDone, day } from './store.js';
 import { book, pos, compare, bad, words } from './analyse.js';
@@ -8,8 +8,10 @@ import { explore } from './explore.js';
 import { coach, autoRead } from './coach.js';
 import { stop } from './engine.js';
 import { sayMove } from './phrases.js';
+import { st, keep } from './nav.js';
+import { loadAlts, altAt } from './alts.js';
 
-const note = x => x.n ? `<p${x.v ? ` data-v="${esc(x.v.join('|'))}"` : ''}>${esc(x.n)}</p>${x.more ? note(x.more) : ''}` : '';
+const note = x => x.n ? `<p${x.v ? ` data-v="${esc(x.v.join('|'))}"` : ''}>${rich(x.n)}</p>${x.more ? note(x.more) : ''}` : '';
 const SIZE = 10, any = a => a[Math.random() * a.length | 0];
 function questions(d) { // все позиции, где ходит ученик, без повторов
   if (d.questions) return d.questions;
@@ -44,12 +46,13 @@ export function quiz(view, ds, back) {
     helped = true; const all = [good, ...pick].sort(() => Math.random() - .5); $('.opts', talk)?.remove(); talk.insertAdjacentHTML('beforeend', `<div class="opts" data-mute>${all.map(m => `<button data-o="${esc(m)}">${ru(m)}</button>`).join('')}</div>`); $('[data-c=opts]', ctl).disabled = true;
   }
   async function answer(m) {
-    if (done) return; const q = list[i], known = q.ok.get(m.san), my = ++req; done = true;
+    if (done) return; clearTimeout(timer); const q = list[i], known = q.ok.get(m.san), my = ++req; done = true;
     if (known) return result(q, m, true, `${known.n ? note(known) : `<p>${helped || q.was ? 'Верно.' : 'Именно так и играют в этом варианте.'}</p>`}`);
     board.show({ fen: m.after, last: [m.from, m.to] }); say('think', `<h2>${ru(m.san)}</h2><p>Проверяю, чем ответит соперник…</p>`); ctl.innerHTML = '';
+    const ax = altAt(await loadAlts(q.d), q.fen, m.san); if (my !== req || dead) return;
     let r = null; try { r = await compare(q.fen, m.san, () => my === req && !dead); } catch { } if (my !== req || dead) return;
     const [g, x] = [...q.ok][0], ok = !!r && !bad(r) && r.loss < (r.exact ? 1e9 : 45), ans = r?.reply.length ? ` Ответ соперника: ${pvText(m.after, r.reply, 3)}.` : '';
-    result(q, m, ok, ok ? `<p>Тоже хороший ход: ${r.exact ? 'результат сохранён' : `оценка ${evalText(r.now)}`}. ${q.was ? 'Движок предпочитает' : 'В тренажёре мы играем'} ${ru(g)}.</p>${note(x)}` : `<p>${r ? (r.exact ? `После него: ${words(r.now, true).toLowerCase()}.` : `Оценка для тебя: ${evalText(r.now)}, а могла быть ${evalText(r.best)}.`) + ans : q.was ? 'Есть ход сильнее.' : 'В варианте играют иначе.'}</p><h3>Верно: ${ru(g)}</h3>${note(x)}`, g);
+    result(q, m, ok, ok ? `<p>Тоже хороший ход: ${r.exact ? 'результат сохранён' : `оценка ${evalText(r.now)}`}. ${q.was ? 'Движок предпочитает' : 'В тренажёре мы играем'} ${ru(g)}.</p>${note(x)}` : `${ax ? `<p>${rich(ax.text)}</p>` : ''}<p>${r ? (r.exact ? `После него: ${words(r.now, true).toLowerCase()}.` : `Оценка для тебя: ${evalText(r.now)}, а могла быть ${evalText(r.best)}.`) + ans : q.was ? 'Есть ход сильнее.' : 'В варианте играют иначе.'}</p><h3>Верно: ${ru(g)}</h3>${note(x)}`, g);
   }
   function result(q, m, ok, html, g) {
     if (ok) right++; else miss.push(q); quizDone(q.key, ok && !helped); snd(ok ? 'good' : 'bad'); say(ok ? 'happy' : 'oops', `<h2 class="${ok ? 'okh' : 'badh'}">${ok ? icon('check') : ''}${m ? ru(m.san) : 'Запоминай'}${ok ? '' : m ? ': есть ход лучше' : ''}</h2>${html}`);
@@ -63,10 +66,10 @@ export function quiz(view, ds, back) {
   }
   talk.addEventListener('click', e => { const o = e.target.closest('[data-o]')?.dataset.o; if (o && !done) answer(new Chess(list[i].fen).move(o)); });
   ctl.onclick = e => { const c = e.target.closest('[data-c]')?.dataset.c; if (!c) return; const q = list[i]; ({
-    opts: options, skip: () => { if (done) return; done = true; req++; const [g, x] = [...q.ok][0]; result(q, null, false, `<h3>Верно: ${ru(g)}</h3>${note(x)}`, g); },
+    opts: options, skip: () => { if (done) return; clearTimeout(timer); done = true; req++; const [g, x] = [...q.ok][0]; result(q, null, false, `<h3>Верно: ${ru(g)}</h3>${note(x)}`, g); },
     next: () => { i++; if (i < list.length) ask(); else { req++; total(); } }, again: () => quizRestart(),
-    xp: () => { ctl.hidden = true; const box = document.createElement('div'); talk.hidden = true; talk.after(box); const x = explore(box, board, { fen: q.fen, me: q.me, data: q.d, title: 'Разбор вопроса', onExit: () => { off = null; box.remove(); talk.hidden = ctl.hidden = false; board.onMove = answer; show(q); } }); off = () => { x(); box.remove(); talk.hidden = false; }; }
+    xp: () => { ctl.hidden = true; const box = document.createElement('div'); talk.hidden = true; talk.after(box); const x = explore(box, board, { fen: q.fen, me: q.me, data: q.d, title: 'Разбор вопроса', back: 'К вопросу', onExit: () => { off = null; box.remove(); talk.hidden = ctl.hidden = false; board.onMove = answer; show(q); } }); off = () => { x(); box.remove(); talk.hidden = false; }; }
   })[c]?.(); };
   let inner = null; const quizRestart = () => { clean(); inner = quiz(view, ds, back); }; const clean = () => { if (dead) return; dead = true; req++; clearTimeout(timer); off?.(); stop(); board.destroy(); };
-  ask(); return () => { clean(); inner?.(); };
+  if (st().xp) keep({ xp: undefined }); ask(); return () => { clean(); inner?.(); };
 }
