@@ -36,7 +36,7 @@ function mount(view, d, lid, practice, rev) {
   let A = null, quiet = () => { }; loadAlts(d).then(x => { A = x; if (!dead && !practice && !xp) others(); });
   let i = 0, errs = 0, tries = 0, timer = null, req = 0, dead = false, last = null;
 
-  view.innerHTML = `<div class="lesson play"><header class="top"><a class="ic" href="#${rev ? 'today' : opening ? 'o-' + d.id : 'e-' + d.id}" aria-label="Назад">${icon('back')}</a><h1><small>${rev ? `Повторение ${rev.total - rev.left()} из ${rev.total}. ` : ''}${esc(d.name)}</small>${esc(line.name)}</h1><button class="ic" id="flip" aria-label="Перевернуть доску">${icon('flip')}</button></header>
+  view.innerHTML = `<div class="lesson play"><header class="top"><a class="ic" href="#${rev ? 'today' : opening ? 'o-' + d.id : 'e-' + d.id}" aria-label="Назад">${icon('back')}</a><h1><small>${opening ? `<span class="sidePawn" role="img" aria-label="${me === 'w' ? 'За белых' : 'За чёрных'}"><piece class="pawn ${me === 'w' ? 'white' : 'black'}"></piece></span>` : ''}${rev ? `Повторение ${rev.total - rev.left()} из ${rev.total}. ` : ''}${esc(d.name)}</small>${esc(line.name)}</h1><button class="ic" id="flip" aria-label="Перевернуть доску">${icon('flip')}</button></header>
   <div class="stage"><div class="board" id="b" role="img"></div></div>
   <div class="side">${opening && !rev ? `<div class="seg tabs"><button data-md="0">Изучение</button><button data-md="1">На память</button></div>` : ''}<div class="strip mv" id="strip"></div><div class="talk" id="talk" aria-live="polite"></div><div class="ctl" id="ctl"></div></div></div>`;
   const board = new Board($('#b', view), { side: d.side }); $('#flip', view).onclick = () => board.flip();
