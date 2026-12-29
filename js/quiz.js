@@ -12,6 +12,7 @@ import { st, keep } from './nav.js';
 import { loadAlts, altAt } from './alts.js';
 
 const note = x => x.n ? `<p${x.v ? ` data-v="${esc(x.v.join('|'))}"` : ''}>${rich(x.n)}</p>${x.more ? note(x.more) : ''}` : '';
+import { dailyList, saveDaily } from './daily.js';
 const SIZE = 10, any = a => a[Math.random() * a.length | 0];
 function questions(d) { // все позиции, где ходит ученик, без повторов
   if (d.questions) return d.questions;
@@ -24,11 +25,12 @@ function questions(d) { // все позиции, где ходит ученик
   for (const m of d.mistakes || []) if (!Q.has(pos(m.fen))) Q.set(pos(m.fen), { d, fen: m.fen, me: new Chess(m.fen).turn(), key: d.id + '|' + pos(m.fen), ok: new Map([[m.good, { n: m.text, lines: [] }]]), trap: m.bad });
   return [...Q.values()].filter(q => q.ok.size);
 }
-export function quiz(view, ds, back) {
+export function quiz(view, ds, back, daily = false) {
   let pool = ds.flatMap(questions); const w = q => { const s = S.quiz[q.key]; if (q.was && s?.last && s.due > day()) return Math.random() * .1; return Math.random() * (!s ? 2 : s.last ? .6 : 4); };
-  const list = pool.map(q => [w(q), q]).sort((a, b) => b[0] - a[0]).slice(0, SIZE).map(x => x[1]); if (!list.length) throw new Error('нет вопросов');
-  let i = 0, right = 0, miss = [], dead = false, req = 0, timer, off = null, done = false, helped = false;
-  view.innerHTML = `<div class="lesson play"><header class="top"><a class="ic" href="#${back}" aria-label="Назад">${icon('back')}</a><h1><small id="qn"></small>Как ответишь?</h1><button class="ic" id="flip" aria-label="Перевернуть доску">${icon('flip')}</button></header>
+  const batch = daily && dailyList(pool), session = batch?.session;
+  const list = batch ? batch.list : pool.map(q => [w(q), q]).sort((a, b) => b[0] - a[0]).slice(0, SIZE).map(x => x[1]); if (!list.length) throw new Error('нет вопросов');
+  let i = session?.at || 0, right = session?.right || 0, miss = [], dead = false, req = 0, timer, off = null, done = false, helped = false;
+  view.innerHTML = `<div class="lesson play"><header class="top"><a class="ic" href="#${back}" aria-label="Назад">${icon('back')}</a><h1><small id="qn"></small>${daily ? '5 минут в день' : 'Как ответишь?'}</h1><button class="ic" id="flip" aria-label="Перевернуть доску">${icon('flip')}</button></header>
   <div class="stage"><div class="board" id="b" role="img"></div></div><div class="side"><span class="bar qb"><i></i></span><div class="talk" id="talk" aria-live="polite"></div><div class="ctl" id="ctl"></div></div></div>`;
   const board = new Board($('#b', view), { side: list[0].me === 'w' ? 'white' : 'black' }), talk = $('#talk', view), ctl = $('#ctl', view); $('#flip', view).onclick = () => board.flip(); const snd = k => sound(k, S.set.sound);
   const say = (mood, html) => { talk.innerHTML = coach(mood) + html; talk.scrollTop = 0; autoRead(talk); };
@@ -55,13 +57,16 @@ export function quiz(view, ds, back) {
     result(q, m, ok, ok ? `<p>Тоже хороший ход: ${r.exact ? 'результат сохранён' : `оценка ${evalText(r.now)}`}. ${q.was ? 'Движок предпочитает' : 'В тренажёре мы играем'} ${ru(g)}.</p>${note(x)}` : `${ax ? `<p>${rich(ax.text)}</p>` : ''}<p>${r ? (r.exact ? `После него: ${words(r.now, true).toLowerCase()}.` : `Оценка для тебя: ${evalText(r.now)}, а могла быть ${evalText(r.best)}.`) + ans : q.was ? 'Есть ход сильнее.' : 'В варианте играют иначе.'}</p><h3>Верно: ${ru(g)}</h3>${note(x)}`, g);
   }
   function result(q, m, ok, html, g) {
-    if (ok) right++; else miss.push(q); quizDone(q.key, ok && !helped); snd(ok ? 'good' : 'bad'); say(ok ? 'happy' : 'oops', `<h2 class="${ok ? 'okh' : 'badh'}">${ok ? icon('check') : ''}${m ? ru(m.san) : 'Запоминай'}${ok ? '' : m ? ': есть ход лучше' : ''}</h2>${html}`);
+    if (ok && !(daily && helped)) right++; else miss.push(q);
+    if (daily) saveDaily({ ...session, at: i + 1, right });
+    quizDone(q.key, ok && !helped); snd(ok ? 'good' : 'bad'); say(ok ? 'happy' : 'oops', `<h2 class="${ok ? 'okh' : 'badh'}">${ok ? icon('check') : ''}${m ? ru(m.san) : 'Запоминай'}${ok ? '' : m ? ': есть ход лучше' : ''}</h2>${html}`);
     if (ok) board.show({ fen: m.after, last: [m.from, m.to] }); else { const v = new Chess(q.fen).move(g); show(q, { shapes: arrows([v.from + v.to]), bad: null }); }
     ctl.innerHTML = `<button class="btn" data-c="next">${i + 1 < list.length ? 'Дальше' : 'Итог'}</button><button class="btn line" data-c="xp">${icon('branch')}Разобрать</button>${q.game && back !== 'm-' + q.game.id ? `<a class="ic" href="#m-${q.game.id}" aria-label="Открыть партию">${icon('games')}</a>` : ''}`;
   }
   function total() {
-    $('.qb i', view).style.width = '100%'; $('#qn', view).textContent = ds.length > 1 ? 'Весь репертуар' : ds[0].name; const all = right === list.length, lines = [...new Map(miss.filter(q => q.line).map(q => [q.line.id, q])).values()]; snd(right * 2 >= list.length ? 'good' : 'bad');
-    say(right * 10 >= list.length * 7 ? 'happy' : '', `<h2>Верно ${right} из ${list.length}</h2><p>${all ? (ds[0].own ? 'Чисто. Эти ошибки уже исправлены.' : 'Чисто. Можно брать следующий дебют.') : right * 10 >= list.length * 7 ? 'Хороший результат. Ошибки вернутся в следующих тестах.' : 'Есть над чем поработать. Эти позиции я спрошу ещё раз.'}</p>${lines.length ? `<h3>Повтори варианты</h3><div class="lines" data-mute>${lines.map(q => `<a href="#l-${q.d.id}--${q.line.id}"><b>${esc(q.line.name)}</b>${q.prev ? `<small>Ошибка после ${qmove(q)}</small>` : ''}</a>`).join('')}</div>` : ''}`);
+    $('.qb i', view).style.width = '100%'; $('#qn', view).textContent = daily ? 'Тренировка дня' : ds.length > 1 ? 'Весь репертуар' : ds[0].name; const all = right === list.length, lines = [...new Map(miss.filter(q => q.line).map(q => [q.line.id, q])).values()]; snd(right * 2 >= list.length ? 'good' : 'bad');
+    say(right * 10 >= list.length * 7 ? 'happy' : '', `<h2>${daily ? 'Без подсказки' : 'Верно'} ${right} из ${list.length}</h2><p>${daily ? (all ? 'Все пять позиций решены самостоятельно.' : 'Позиции с ошибками и подсказками вернутся на повторение.') : all ? (ds[0].own ? 'Чисто. Эти ошибки уже исправлены.' : 'Чисто. Можно брать следующий дебют.') : right * 10 >= list.length * 7 ? 'Хороший результат. Ошибки вернутся в следующих тестах.' : 'Есть над чем поработать. Эти позиции я спрошу ещё раз.'}</p>${lines.length ? `<h3>Повтори варианты</h3><div class="lines" data-mute>${lines.map(q => `<a href="#l-${q.d.id}--${q.line.id}"><b>${esc(q.line.name)}</b>${q.prev ? `<small>Ошибка после ${qmove(q)}</small>` : ''}</a>`).join('')}</div>` : ''}`);
+    if (daily) { ctl.innerHTML = '<a class="btn" href="#today">К плану дня</a>'; return; }
     ctl.innerHTML = `<button class="btn" data-c="again">Ещё ${SIZE} ${plural(SIZE, 'вопрос', 'вопроса', 'вопросов')}</button><a class="btn line" href="#${back}">Закончить</a>`;
   }
   talk.addEventListener('click', e => { const o = e.target.closest('[data-o]')?.dataset.o; if (o && !done) answer(new Chess(list[i].fen).move(o)); });
@@ -71,5 +76,5 @@ export function quiz(view, ds, back) {
     xp: () => { ctl.hidden = true; const box = document.createElement('div'); talk.hidden = true; talk.after(box); const x = explore(box, board, { fen: q.fen, me: q.me, data: q.d, title: 'Разбор вопроса', back: 'К вопросу', onExit: () => { off = null; box.remove(); talk.hidden = ctl.hidden = false; board.onMove = answer; show(q); } }); off = () => { x(); box.remove(); talk.hidden = false; }; }
   })[c]?.(); };
   let inner = null; const quizRestart = () => { clean(); inner = quiz(view, ds, back); }; const clean = () => { if (dead) return; dead = true; req++; clearTimeout(timer); off?.(); stop(); board.destroy(); };
-  if (st().xp) keep({ xp: undefined }); ask(); return () => { clean(); inner?.(); };
+  if (st().xp) keep({ xp: undefined }); if (i === list.length) { board.show({ fen: list.at(-1).fen }); total(); } else ask(); return () => { clean(); inner?.(); };
 }

@@ -20,8 +20,9 @@ const pc = x => Math.round(x * 100) + '%', dec = x => x === null || x === undefi
 // ---------- позиции для теста по своим ошибкам
 export function ownMisses(sub = '') { const out = []; for (const g of G.games) { const a = ready(g.id); if (!a || (/^(live|daily)/.test(sub) && g.id !== sub)) continue; for (const m of a.s.miss) if (!sub || g.id === sub || sub === 't-' + m.tag || sub === 'p-' + m.ph) out.push({ g, m, key: 'my|' + pos(m.fen) }); } return out; }
 export const dueOwn = (L = ownMisses()) => L.filter(x => { const q = S.quiz[x.key]; return !q || !q.due || q.due <= day(); });
-export async function ownSet(sub) {
-  await open(); const L = [...new Map(ownMisses(sub).map(x => [x.key, x])).values()];
+export async function ownSet(sub, daily) {
+  await open(); let L = [...new Map(ownMisses(sub).map(x => [x.key, x])).values()];
+  if (daily) L = [...L.filter(x => daily.keys?.includes(x.key)), ...dueOwn(L).slice(0, 12)];
   return { id: 'my', own: true, name: sub ? (/^(live|daily)/.test(sub) ? 'Ошибки одной партии' : TAGS[sub.slice(2)] || 'Свои ошибки') : 'Свои ошибки', lines: [], questions: L.map(({ g, m, key }) => { const p = replay(g.m)[m.i - 1]; return { get d() { return OWN; }, fen: m.fen, me: g.me, prev: p || null, key, trap: m.san, was: m.san, game: g, ok: new Map([[m.best, own1(m, g)]]) }; }) };
 }
 const own1 = (m, g) => { // пояснение считается, когда понадобится

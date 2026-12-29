@@ -1,3 +1,5 @@
+import { current } from './daily.js';
+import { versionCheck } from './version.js';
 import { $, $$, esc, icon, ru, plural, sheet, dismissSheet, toast } from './ui.js';
 import { S, card, isDue, isFav, toggleFav, connect, onSync, sync, streak, day, setting, resetAll, backup, restore, full } from './store.js';
 import { applyLook, mini } from './board.js';
@@ -17,7 +19,7 @@ export const load = (kind, id) => cache[kind + id] ||= fetch(`data/${kind}/${id}
 export const go = h => { if (location.hash.slice(1) === h) route(); else location.hash = h; };
 
 const TABS = [['today', 'Сегодня', 'today'], ['openings', 'Дебюты', 'openings'], ['endings', 'Эндшпили', 'endings'], ['games', 'Партии', 'games'], ['progress', 'Прогресс', 'progress']];
-const GROUPS = { white: 'За белых', 'vs-e4': 'Против 1.e4', 'vs-d4': 'Против 1.d4' };
+const GROUPS = { white: 'За белых', 'vs-e4': 'Против 1.e4', 'vs-d4': 'Против 1.d4', 'vs-flank': 'Против 1.c4 и 1.Кf3' };
 const EG = { mates: 'Маты', pawn: 'Пешечные', rook: 'Ладейные', minor: 'Лёгкие фигуры', queen: 'Ферзевые' };
 const LV = ['', 'простой', 'средний', 'сложный'];
 const mem = {}; // положение прокрутки и фильтры
@@ -33,16 +35,18 @@ function nextLine() { // следующая новая линия: сначал�
 function nextDrill() { for (const e of index.endgames) for (const d of e.drills) if (!S.drills[e.id + '/' + d.id]?.ok) return { e, d }; }
 
 function today(view) {
+  const daily = current(), count = daily?.at || 0;
   const due = dueLines(), n = nextLine(), d = nextDrill(), rev = due[0], main = rev || n, st = streak(), done = S.days[day()] || 0;
   const head = rev ? `Пора повторить ${due.length} ${plural(due.length, 'линию', 'линии', 'линий')}` : n ? (Object.keys(S.cards).length ? 'Следующая линия' : 'Начнём с дебюта') : 'Весь репертуар выучен';
   const slot = g => { const os = index.openings.filter(o => o.group === g && isFav(o.id)); return `<li><a href="#openings" data-group="${g}"><span>${GROUPS[g]}</span><b>${os.length ? esc(os.map(o => o.name).join(', ')) : 'Выбрать дебют'}</b>${icon('next')}</a></li>`; };
   view.innerHTML = `<section class="hero"><div class="wrap">
-    <header><h1>${head}</h1>${main ? `<p>${esc(main.o.name)}. ${esc(main.l.name)}</p>` : '<p>Добавь новый дебют в репертуар или займись эндшпилем.</p>'}</header>
+    <header><div class="wordmark"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" d="M3 2h4v4h3V2h4v4h3V2h4v7l-4 3 2 6h-5v-3a2 2 0 0 0-4 0v3H5l2-6-4-3zM3 20h18v2H3z"/></svg>Форпост</div><h1>${head}</h1>${main ? `<p>${esc(main.o.name)}. ${esc(main.l.name)}</p>` : '<p>Добавь новый дебют в репертуар или займись эндшпилем.</p>'}</header>
     ${main ? `<a class="heroboard" href="#l-${main.o.id}--${main.l.id}" aria-label="Открыть линию">${mini(main.o.fen, main.o.side)}</a>` : ''}
     <div class="acts">${rev ? `<a class="btn light" href="#review">Повторить</a>${n ? `<a class="btn ghost" href="#l-${n.o.id}--${n.l.id}">Новая линия</a>` : ''}` : n ? `<a class="btn light" href="#l-${n.o.id}--${n.l.id}">Учить линию</a><a class="btn ghost" href="#o-${n.o.id}">О дебюте</a>` : '<a class="btn light" href="#openings">К дебютам</a>'}</div>
   </div></section>
   <div class="wrap">
     ${done ? `<p class="pulse"><b>${done}</b> ${plural(done, 'подход', 'подхода', 'подходов')} сегодня${st > 1 ? `, <b>${st}</b> ${plural(st, 'день', 'дня', 'дней')} подряд` : ''}</p>` : ''}
+    <a class="daily" href="#q-daily"><span><b>5 минут в день</b><small>${count === 5 ? 'Готово · без подсказки ' + daily.right + ' из 5' : count ? 'Продолжить · решено ' + count + ' из 5' : '5 позиций · дебюты и твои ошибки'}</small>${bar(count, 5)}</span>${icon(count === 5 ? 'check' : count ? 'next' : 'play')}</a>
     ${todayBlock()}
     ${d ? `<h2>Эндшпиль дня</h2><a class="item big" href="#d-${d.e.id}--${d.d.id}">${mini(d.d.fen, d.d.side)}<span><b>${esc(d.d.name)}</b><small>${esc(d.e.name)}. ${d.d.goal === 'win' ? 'Нужно выиграть' : 'Нужно удержать ничью'} против движка.</small></span>${icon('next')}</a>` : ''}
     <h2>Твой репертуар</h2>${index.openings.some(o => isFav(o.id)) ? `<a class="btn wide" href="#q-mix">${icon('play')}Тест: как ответишь?</a>` : ''}<ul class="slots">${Object.keys(GROUPS).map(slot).join('')}</ul>
@@ -52,7 +56,7 @@ function today(view) {
 
 function openings(view) {
   const g = mem.group ||= 'white';
-  view.innerHTML = `<div class="wrap"><h1>Дебюты</h1><div class="seg" role="group" aria-label="За кого играешь">${Object.entries(GROUPS).map(([k, v]) => `<button aria-pressed="${k === g}" data-g="${k}">${v}</button>`).join('')}</div>
+  view.innerHTML = `<div class="wrap"><h1>Дебюты</h1><div class="seg openingGroups" role="group" aria-label="За кого играешь">${Object.entries(GROUPS).map(([k, v]) => `<button aria-pressed="${k === g}" data-g="${k}">${v}</button>`).join('')}</div>
   <div class="list">${index.openings.filter(o => o.group === g).map(o => { const n = learned(o); return `<a class="item" href="#o-${o.id}">${mini(o.fen, o.side)}<span><b>${esc(o.name)}${isFav(o.id) ? `<em title="В репертуаре">${icon('star')}</em>` : ''}</b><small class="mv1">${(o.mv || []).map((m, i) => (i % 2 ? '' : i / 2 + 1 + '.') + ru(m)).join(' ')}</small><small>${esc(o.tagline)}</small><small class="meta"><i class="lv" data-l="${o.level}" aria-hidden="true"></i>${LV[o.level]} · ${n ? `${n} из ${o.lines.length}` : `${o.lines.length} ${plural(o.lines.length, 'линия', 'линии', 'линий')}`}</small>${n ? bar(n, o.lines.length) : ''}</span></a>`; }).join('')}</div></div>`;
   $$('[data-g]', view).forEach(b => b.onclick = () => { mem.group = b.dataset.g; openings(view); $(`[data-g="${mem.group}"]`, view).focus(); });
 }
@@ -71,7 +75,17 @@ function progress(view) {
   <p class="note2">${due ? `Сегодня ждут повторения: ${due}.` : nx ? `Ближайшее повторение ${nx === day(1) ? 'завтра' : nx.split('-').reverse().slice(0, 2).join('.')}: ${soon[nx]} ${plural(soon[nx], 'линия', 'линии', 'линий')}.` : 'Выучи первую линию, и здесь появится расписание повторений.'}</p>
   <h2>Двенадцать недель</h2><div class="heat" role="img" aria-label="Занятия по дням за двенадцать недель. Подряд: ${streak()}">${cells}</div>
   ${started.length ? `<h2>По дебютам</h2><ul class="rows">${started.map(o => `<li><a href="#o-${o.id}"><span>${esc(o.name)}</span><small>${learned(o)} из ${o.lines.length}</small>${bar(learned(o), o.lines.length)}</a></li>`).join('')}</ul>` : ''}
+  <h2>Версия приложения</h2>
+  <p class="note2">Форпост · ${document.querySelector('meta[name=build]').content}</p>
+  <button class="btn line" id="update">Проверить обновления</button>
+  <p role="status" id="versionStatus"></p>
   <h2>Настройки</h2>
+  <div class="field"><span>На широком экране</span>${sel('layout', [['classic','Классический'], ['large','Большая доска']], cs.layout === 'large' ? 'large' : 'classic')}
+    <small class="layoutHint">Классический оставляет больше места для объяснений и вариантов. В режиме большой доски кнопки хода будут под ней. На узком экране вид останется прежним.</small>
+  </div>
+  <div class="field"><span>Тема</span>${sel('theme', [['auto','Как на устройстве'], ['light','Светлая'], ['dark','Тёмная']], cs.theme || 'auto')}</div>
+  <div class="field"><span>Цвет интерфейса</span>${sel('palette', [['green','Лес'], ['sea','Море'], ['coffee','Кофе']], cs.palette || 'green')}</div>
+  <div class="field"><span>Движение фигур</span>${sel('motion', [['off','Без анимации'], ['fast','Быстро'], ['smooth','Плавно']], cs.motion || 'smooth')}<small class="motionNote">На устройстве включено уменьшение движения. Анимации отключены.</small></div>
   <div class="field"><span>Фигуры</span>${sel('pieces', [['cburnett', 'Классика'], ['merida', 'Мерида'], ['staunty', 'Стаунтон']], cs.pieces)}</div>
   <div class="field"><span>Доска</span>${sel('board', [['green', 'Турнирная'], ['wood', 'Дерево'], ['blue', 'Синяя']], cs.board)}</div>
   <div class="field"><span>Буквы и цифры у доски</span>${sel('coords', [['off', 'Выключены'], ['in', 'На клетках'], ['out', 'Вокруг доски']], cs.coords)}</div>
@@ -87,6 +101,7 @@ function progress(view) {
   ${full ? '<p class="err">Браузер не даёт сохранить прогресс: память заполнена. Скачай копию и освободи место.</p>' : ''}<div class="acts"><button class="btn line" id="bk">Скачать копию</button><label class="btn line filepick">Восстановить<input type="file" id="rs" accept=".json,application/json"></label></div>
   <button class="btn line" id="reset">Сбросить прогресс</button>
   <p class="note2">Движок Stockfish 19 (GPLv3), доска Chessground (GPLv3), правила chess.js (BSD). Фигуры: Colin M.L. Burnett, Armando Hernandez Marroquin (GPLv2+), sadsnake1 (CC BY-NC-SA 4.0). Голос: Silero TTS (CC BY-NC 4.0).</p></div>`;
+  versionCheck(view);
   $$('[data-set]', view).forEach(b => b.onclick = () => { const k = b.dataset.set, v = b.dataset.val; setting(k, ['sound', 'coach', 'auto'].includes(k) ? v === 'true' : ['level', 'rate'].includes(k) ? +v : v); applyLook(); $$(`[data-set="${k}"]`, view).forEach(x => x.setAttribute('aria-pressed', x === b)); });
   $('#bk', view).onclick = async () => { const f = new File([backup()], `forpost-${day()}.json`, { type: 'application/json' }); if (navigator.canShare?.({ files: [f] }) && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ files: [f] }); return; } catch (e) { if (e.name === 'AbortError') return; } } const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
   $('#rs', view).onchange = async e => { const f = e.target.files[0]; if (!f) return; try { restore(await f.text()); applyLook(); route(); toast('Прогресс восстановлен'); } catch { toast('Это не копия прогресса Форпоста'); e.target.value = ''; } };
@@ -99,7 +114,7 @@ async function route() {
   if (st().from === undefined) keep({ from: at && at !== h ? '#' + at : '' }); drop(); leave?.(); leave = null; dismissSheet(); at = h;
   const deep = /^([oelgdqm])-(.+?)(?:--(.+))?$/.exec(h), focus = h === 'review' || !!deep;
   document.body.classList.toggle('focus', focus);
-  const tab = deep ? (deep[1] === 'm' || deep[2] === 'my' ? 'games' : 'ed'.includes(deep[1]) || index.endgames.some(e => e.id === deep[2]) ? 'endings' : deep[2] === 'mix' ? 'today' : 'openings') : h === 'review' ? 'today' : h;
+  const tab = deep ? (deep[1] === 'm' || deep[2] === 'my' ? 'games' : 'ed'.includes(deep[1]) || index.endgames.some(e => e.id === deep[2]) ? 'endings' : ['mix','daily'].includes(deep[2]) ? 'today' : 'openings') : h === 'review' ? 'today' : h;
   $$('#tabs a').forEach(a => a.toggleAttribute('data-on', a.hash === '#' + tab) || (a.hash === '#' + tab ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
   view.className = focus ? 'full' : ''; const my = ++turn, live = () => my === turn, get = async (k, id) => { const d = await load(k, id); if (!live()) throw STALE; return d; };
   try {
@@ -110,6 +125,16 @@ async function route() {
       if (k === 'o') leave = openingPage(view, await get('openings', id), mem);
       else if (k === 'e') leave = endgamePage(view, await get('endgames', id), mem);
       else if (k === 'l') { const f = await linePlayer(view, { oid: id, lid: sub, live }); if (!live()) return f(); leave = f; }
+      else if (k === 'q' && id === 'daily') {
+        const saved = current(), ids = new Set((saved?.keys || []).map(k => k.split('|')[0]));
+        const courses = index.openings.filter(o => ids.has(o.id) || isFav(o.id) || o.lines.some(l => isDue(card(o.id, l.id))));
+        if (!courses.length) courses.push(index.openings.find(o => o.id === 'italian'));
+        const ds = await Promise.all(courses.map(o => get('openings', o.id)));
+        const own = await ownSet(undefined, saved || {}).catch(() => null);
+        if (!live()) return;
+        if (own?.questions.length) ds.push(own);
+        leave = quiz(view, ds, 'today', true);
+      }
       else if (k === 'q' && id === 'my') { const d = await ownSet(sub); if (!live()) return; if (!d.questions.length) return go('games'); leave = quiz(view, [d], sub && !/^[tp]-/.test(sub) ? 'm-' + sub : 'games'); }
       else if (k === 'q') { const eg = index.endgames.some(e => e.id === id), ids = id === 'mix' ? index.openings.filter(o => isFav(o.id)).map(o => o.id) : [id]; if (!ids.length) return go('openings'); leave = quiz(view, await Promise.all(ids.map(x => get(eg ? 'endgames' : 'openings', x))), id === 'mix' ? 'today' : (eg ? 'e-' : 'o-') + id); }
       else if (k === 'g') { const o = await get('openings', id); leave = enginePlay(view, { opening: o, line: o.lines.find(l => l.id === sub) }); }
