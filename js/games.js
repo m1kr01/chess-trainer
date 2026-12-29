@@ -4,12 +4,14 @@ import { S, isFav, setting } from './store.js';
 import { book, pos } from './analyse.js';
 import { index, load } from './app.js';
 import { openingName } from './names.js';
+import { voiceKey } from './speech.js';
 
 // ---------- хранилище (IndexedDB, а если его нет, память)
 const ram = new Map(); let dbp = null;
 const db = () => dbp ||= new Promise(res => { try { const r = indexedDB.open('forpost-games', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = r.onblocked = () => res(null); } catch { res(null); } });
 const tx = async (mode, f) => { const d = await db(); if (!d) return f(null); return new Promise((res, rej) => { const t = d.transaction('kv', mode), out = f(t.objectStore('kv')); t.oncomplete = () => res(out?.result ?? out); t.onerror = t.onabort = () => rej(t.error); }); };
-const put = pairs => tx('readwrite', s => { for (const [k, v] of pairs) s ? s.put(v, k) : ram.set(k, v); });
+class Full extends Error { }
+const put = pairs => tx('readwrite', s => { for (const [k, v] of pairs) s ? s.put(v, k) : ram.set(k, v); }).catch(() => { throw new Full(); });
 const all = pre => tx('readonly', s => s ? s.getAll(IDBKeyRange.bound(pre, pre + '\uffff')) : [...ram].filter(([k]) => k.startsWith(pre)).map(x => x[1]));
 const wipe = pre => tx('readwrite', s => { if (s) s.delete(IDBKeyRange.bound(pre, pre + '\uffff')); else for (const k of ram.keys()) if (k.startsWith(pre)) ram.delete(k); });
 
@@ -31,7 +33,7 @@ export function parse(j, nick) { // запись партии без лишне�
   const me = j.white.username.toLowerCase() === nick ? 'w' : 'b', a = me === 'w' ? j.white : j.black, b = me === 'w' ? j.black : j.white, body = j.pgn.slice(j.pgn.lastIndexOf(']\n') + 1), m = [], ck = [];
   for (const [t] of body.matchAll(/\{[^}]*\}|[^\s{}]+/g)) { if (t[0] === '{') { const c = /%clk ([\d:.]+)/.exec(t); if (c) ck[m.length - 1] = Math.round(sec(c[1]) * 10) / 10; } else if (!/^(\d+\.+|\$\d+|1-0|0-1|1\/2-1\/2|\*)$/.test(t)) m.push(t.replace(/^\d+\.+/, '')); }
   if (m.length < 2) return null; const [base, inc] = j.time_control.includes('/') ? [0, 0] : j.time_control.split('+').map(Number);
-  return { id: /game\/(\w+)\/([\w-]+)/.exec(/\[Link "([^"]+)"/.exec(j.pgn)?.[1] || j.url)?.slice(1).join('') || j.uuid, url: j.url, end: j.end_time, start: j.start_time || (/\[UTCDate "([\d.]+)"\]/.exec(j.pgn) ? Date.parse(/\[UTCDate "([\d.]+)"\]/.exec(j.pgn)[1].replace(/\./g, '-') + 'T' + (/\[UTCTime "([\d:]+)"\]/.exec(j.pgn)?.[1] || '00:00:00') + 'Z') / 1000 : 0), cls: j.time_class, base, inc: inc || 0, rated: j.rated, me, my: a.rating, op: b.rating, who: b.username, res: a.result === 'win' ? 1 : b.result === 'win' ? 0 : .5, why: a.result === 'win' ? b.result : a.result, eco: /openings\/([^"]+)"/.exec(j.pgn)?.[1] || '', m: m.join(' '), ck: ck.length === m.length ? ck : null, fen: j.fen };
+  return { id: /game\/(\w+)\/([\w-]+)/.exec(/\[Link "([^"]+)"/.exec(j.pgn)?.[1] || j.url)?.slice(1).join('') || String(j.uuid).replace(/[^\w-]/g, ''), url: /^https:\/\//.test(j.url) ? j.url : '', end: j.end_time, start: j.start_time || (/\[UTCDate "([\d.]+)"\]/.exec(j.pgn) ? Date.parse(/\[UTCDate "([\d.]+)"\]/.exec(j.pgn)[1].replace(/\./g, '-') + 'T' + (/\[UTCTime "([\d:]+)"\]/.exec(j.pgn)?.[1] || '00:00:00') + 'Z') / 1000 : 0), cls: j.time_class, base, inc: inc || 0, rated: j.rated, me, my: +a.rating || 0, op: +b.rating || 0, who: b.username, res: a.result === 'win' ? 1 : b.result === 'win' ? 0 : .5, why: a.result === 'win' ? b.result : a.result, eco: /openings\/([^"]+)"/.exec(j.pgn)?.[1] || '', m: m.join(' '), ck: ck.length === m.length ? ck : null, fen: j.fen };
 }
 const twin = g => `${g.end}|${g.who}|${g.m}`; // одна и та же партия могла прийти с разными номерами
 const PACK = 300, statsOf = s => Object.fromEntries(['rapid', 'blitz', 'bullet', 'daily'].filter(k => s['chess_' + k]).map(k => [k, { now: s['chess_' + k].last?.rating, best: s['chess_' + k].best?.rating }]));
@@ -50,7 +52,7 @@ async function pull(n, more) { // свежие месяцы, затем боле
 }
 export async function refresh(more = false) {
   if (!G.nick || G.loading) return; const n = G.nick; G.loading = true; G.err = ''; ping();
-  try { await pull(n, more); } catch (e) { console.warn(e); if (G.nick === n) G.err = e instanceof Miss ? 'miss' : 'net'; }
+  try { await pull(n, more); } catch (e) { console.warn(e); if (G.nick === n) G.err = e instanceof Miss ? 'miss' : e instanceof Full ? 'disk' : 'net'; }
   G.loading = false; if (G.nick !== n) return; ping();
 }
 let opening = null;
@@ -68,7 +70,7 @@ export function fromPgn(text) { // несколько партий подряд 
     const h = Object.fromEntries([...t.matchAll(/^\[(\w+) "(.*)"\]$/gm)].map(m => [m[1], m[2]])); if (!h.White || !h.Black || !h.Result || h.Result === '*' || h.Variant) return null;
     const tc = h.TimeControl || '-', [b, i] = tc.split('+').map(Number), total = b + 40 * (i || 0), cls = tc.includes('/') || !(b > 0) ? 'daily' : total < 180 ? 'bullet' : total < 600 ? 'blitz' : 'rapid', at = (d, c) => d ? Date.parse(d.replace(/\./g, '-') + 'T' + (c || '00:00:00') + 'Z') / 1000 : 0;
     const why = CODES.find(c => c[0].test((h.Termination || '').toLowerCase()))?.[1] || (h.Result === '1/2-1/2' ? 'agreed' : 'resigned'), r = { '1-0': ['win', why], '0-1': [why, 'win'] }[h.Result] || [why, why], start = at(h.UTCDate || h.Date, h.UTCTime || h.StartTime), end = at(h.EndDate, h.EndTime) || start;
-    return { rules: 'chess', pgn: t, url: h.Link || '', uuid: 'file' + end + h.White + h.Black, time_control: tc === '-' ? '0' : tc, time_class: cls, rated: true, start_time: start, end_time: end, fen: h.CurrentPosition || '', white: { username: h.White, rating: +h.WhiteElo || 1200, result: r[0] }, black: { username: h.Black, rating: +h.BlackElo || 1200, result: r[1] } };
+    return { rules: 'chess', pgn: t, url: h.Link || '', uuid: 'file' + voiceKey(end + h.White + '|' + h.Black + t.slice(t.lastIndexOf(']\n') + 1)), time_control: tc === '-' ? '0' : tc, time_class: cls, rated: true, start_time: start, end_time: end, fen: h.CurrentPosition || '', white: { username: h.White, rating: +h.WhiteElo || 1200, result: r[0] }, black: { username: h.Black, rating: +h.BlackElo || 1200, result: r[1] } };
   }).filter(Boolean);
 }
 export async function importFiles(files, nick = '') { // {n, add} или {err}
@@ -85,7 +87,7 @@ export async function importFiles(files, nick = '') { // {n, add} или {err}
 }
 export async function forget() { const n = G.nick; setting('nick', ''); opening = null; Object.assign(G, { nick: '', games: [], an: new Map(), meta: null, err: '', loading: false }); for (const p of [`g|${n}|`, `a|${n}|`]) await wipe(p); await wipe('m|' + n); }
 export const stale = () => !G.meta || Date.now() - G.meta.at > 6e5;
-export async function saveAn(a) { G.an.set(a.id, a); await put([[`a|${G.nick}|${a.id}`, a]]).catch(() => { }); ping(); }
+export async function saveAn(a) { G.an.set(a.id, a); await put([[`a|${G.nick}|${a.id}`, a]]).catch(() => { G.err = 'disk'; }); ping(); }
 const london = m => /^d4 /.test(m) && (w => w.includes('Bf4') && !w.includes('c4') && !w.includes('Nc3'))(m.split(' ').filter((_, i) => i % 2 === 0).slice(0, 4)); // chess.com часто зовёт её «Zukertort» или «Indian Game»
 export const name = g => openingName(london(g.m) ? 'London-System' : g.eco);
 

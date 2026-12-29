@@ -1,8 +1,9 @@
 // Прогресс: хранится в браузере и, если доступно, в базе страницы (одинаковый на телефоне и компьютере).
 const KEY = 'forpost-v1', GAPS = [0, 1, 3, 7, 16, 35, 90];
-const blank = () => ({ v: 1, cards: {}, drills: {}, quiz: {}, days: {}, fav: {}, set: { t: 0, pieces: 'cburnett', board: 'green', coords: 'in', sound: true, level: 2, coach: true, auto: false, rate: 1 }, reset: 0 });
+const blank = () => ({ v: 1, cards: {}, drills: {}, quiz: {}, days: {}, fav: {}, set: { t: 0, pieces: 'cburnett', board: 'green', coords: 'in', text: 'norm', sound: true, level: 2, coach: true, auto: false, rate: 1 }, reset: 0 });
+const obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {}, whole = j => { const b = blank(), rows = o => Object.fromEntries(Object.entries(obj(o)).filter(([, x]) => x && typeof x === 'object')); for (const k of ['cards', 'drills', 'quiz', 'fav']) b[k] = rows(j[k]); b.days = obj(j.days); b.set = { ...b.set, ...obj(j.set) }; b.reset = +j.reset || 0; return b; }; // повреждённый раздел не мешает остальным
 export let S = blank();
-try { const j = JSON.parse(localStorage.getItem(KEY)); if (j?.v === 1) S = { ...blank(), ...j, set: { ...blank().set, ...j.set } }; } catch { }
+try { const j = JSON.parse(localStorage.getItem(KEY)); if (j?.v === 1) S = whole(j); } catch { }
 
 export const day = (shift = 0) => { const d = new Date(); d.setDate(d.getDate() + shift); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 export let sync = 'local'; // local | on | error
@@ -16,7 +17,10 @@ function merge(a, b) { // по каждой записи побеждает бо
   for (const s of [a, b]) if (s.reset === r.reset) for (const [d, n] of Object.entries(s.days || {})) r.days[d] = Math.max(r.days[d] || 0, n);
   r.set = { ...r.set, ...((b.set?.t || 0) > (a.set?.t || 0) ? b.set : a.set) }; return r;
 }
-const local = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { } };
+const local = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); full = false; } catch { full = true; ping(); } };
+export let full = false; // браузер не дал записать прогресс
+export function backup() { return JSON.stringify({ forpost: 'progress', ...S }); }
+export function restore(text) { const j = JSON.parse(text); if (j?.forpost !== 'progress' || j.v !== 1) throw new Error('не копия'); const nick = S.set.nick; S = merge(S, whole(j)); if (nick) S.set.nick = nick; save(); }
 export function save() { local(); clearTimeout(timer); timer = setTimeout(push, 1200); }
 async function push() {
   if (!ref) return; if (busy) { again = true; return; } busy = true;

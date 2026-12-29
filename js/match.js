@@ -1,5 +1,5 @@
 // Страница одной партии: график, ходы с объяснениями, правильный вариант на доске и свободный разбор.
-import { $, $$, esc, icon, ru, numbered, evalText, sound } from './ui.js';
+import { $, $$, esc, rich, icon, ru, numbered, evalText, sound } from './ui.js';
 import { Board, Chess, arrows, pvText } from './board.js';
 import { S } from './store.js';
 import { G, open, theoryBook, theory, name } from './games.js';
@@ -15,19 +15,21 @@ import { threat, options } from './deep.js';
 import { plan } from './plans.js';
 import { ask } from './ask.js';
 import { load } from './app.js';
+import { st, keep } from './nav.js';
+import { loadAlts, altAt, kind, often } from './alts.js';
 import { WHY, CLS, when } from './gamesui.js';
 
 const HINT = /^(Лучше было|Сильнейший ответ|Самое сильное)/, SIGN = { blun: '??', mist: '?', inacc: '?!', only: '!' };
 const dec = x => x === null || x === undefined ? '–' : x.toFixed(1).replace('.', ',');
-export async function matchPage(view, id, mem) {
-  await open(); const g = G.games.find(x => x.id === id);
+export async function matchPage(view, id, mem, live = () => true) {
+  await open(); if (!live()) return () => { }; const g = G.games.find(x => x.id === id);
   if (!g) { view.innerHTML = '<div class="wrap empty"><h1>Партия не найдена</h1><p>Её нет на этом устройстве. Открой раздел «Партии» и загрузи их заново.</p><a class="btn" href="#games">К партиям</a></div>'; return () => { }; }
   const ms = replay(g.m), N = ms.length, start = new Chess().fen(), fens = [start, ...ms.map(m => m.after)]; let T = null, data = null, J = null, X = [], i = -1, mute = false, dead = false, timer = null, off = null, demo = null;
   view.innerHTML = `<div class="lesson play match"><header class="top"><a class="ic" href="#games" aria-label="Назад">${icon('back')}</a><h1><small>${CLS[g.cls]}, ${when(g.end)}. ${g.res === 1 ? 'Победа' : g.res ? 'Ничья' : 'Поражение'}</small>${esc(g.who)} <small class="in">${g.op}</small></h1><button class="ic" id="flip" aria-label="Перевернуть доску">${icon('flip')}</button></header>
   <div class="stage"><div class="board" id="b" role="img"></div></div><div class="side"><div id="gr"></div><div class="strip mv" id="strip"></div><div class="talk" id="talk" aria-live="polite"></div><div class="ctl" id="ctl"></div></div></div>`;
   const board = new Board($('#b', view), { side: g.me === 'w' ? 'white' : 'black' }), talk = $('#talk', view), ctl = $('#ctl', view), strip = $('#strip', view), snd = k => sound(k, S.set.sound); $('#flip', view).onclick = () => board.flip();
   const graph = gameGraph($('#gr', view), { n: N, pick: k => to(k) }), num = k => numbered(k - 1, ms[k - 1].san), isKey = x => x && (x.k === 'blun' || x.k === 'mist');
-  const own = k => ms[k - 1].color === g.me;
+  const own = k => ms[k - 1].color === g.me; let A = null;
   strip.innerHTML = ms.map((m, k) => `<button data-i="${k + 1}">${k % 2 ? ru(m.san) : num(k + 1)}<u></u></button>`).join(''); strip.onclick = e => { const b = e.target.closest('[data-i]'); if (b) to(+b.dataset.i); };
 
   function wins() { if (J) return [50, ...J.map(x => x.w)]; const E = R.cur === id && R.E; return fens.map((f, k) => E?.[k] ? (new Chess(f).turn() === g.me ? win(E[k][0]) : 100 - win(E[k][0])) : null); }
@@ -58,8 +60,9 @@ export async function matchPage(view, id, mem) {
     clearTimeout(timer); demo = null; const x = take() ? J[i - 1] : null, m = ms[i - 1], e = X[i - 1], bad = x && 'blun mist inacc'.includes(x.k), r = bad && x.reply;
     const I = bad ? null : plain(m, x); pos(i, { bad: bad && x.k !== 'inacc' ? m.to : null, shapes: r ? arrows([r], 'blue') : arrows(I.v.lines, own(i) ? 'green' : 'blue'), marks: bad ? [] : I.v.marks }); board.onMove = v => { const f = i; branch(v, f); }; board.onCancel = () => step();
     const th = T && i - 1 === T.ply && !T.end && T.by === 'me' ? `<p data-mute>В тренажёре здесь играют ${T.want.map(ru).join(' или ')}. <a class="link" href="#l-${T.o}--${T.line}">Открыть вариант</a></p>` : '';
+    const ax = altAt(A, m.before, m.san), book = ax ? `<section class="why ${ax.loss >= 100 === own(i) ? 'bad' : ''}"><h3 data-v="В этом дебюте">В этом дебюте${ax.pct >= 1 ? ` <span>так играют ${often(ax.pct)}</span>` : ''}</h3><p>${rich(ax.text)}</p></section>` : '';
     const E = !x && R.cur === id ? R.E?.[i] : null, cp = x ? x.cp : E ? (new Chess(fens[i]).turn() === g.me ? 1 : -1) * E[0] : null, end = new Chess(fens[i]).isGameOver();
-    talk.innerHTML = `<div data-mute>${evalBar(end && ms[i - 1].san.includes('#') ? (own(i) ? 30000 : -30000) : cp)}</div>` + coach(!x ? '' : bad ? (x.own ? 'oops' : 'happy') : x.k === 'only' && x.own ? 'happy' : '') + `<h2 class="${bad ? (x.own ? 'badh' : 'okh') : ''}" data-v="${esc((own(i) ? '' : 'Ход соперника|') + sayMove(ru(m.san)) + (e?.head ? '|' + e.head : ''))}"><span class="nb">${num(i)}${x ? SIGN[x.k] || '' : ''}</span><small>${own(i) ? '' : ' ход соперника'}${e?.head ? `${own(i) ? ' ' : ', '}${e.head.toLowerCase()}` : ''}</small></h2>${bad ? talkBad(x, e) : lines(e?.say || []) + p2(I.L)}<div id="dp"></div>${x ? '' : wait()}${th}${planHtml(bad)}
+    talk.innerHTML = `<div data-mute>${evalBar(end && ms[i - 1].san.includes('#') ? (own(i) ? 30000 : -30000) : cp)}</div>` + coach(!x ? '' : bad ? (x.own ? 'oops' : 'happy') : x.k === 'only' && x.own ? 'happy' : '') + `<h2 class="${bad ? (x.own ? 'badh' : 'okh') : ''}" data-v="${esc((own(i) ? '' : 'Ход соперника|') + sayMove(ru(m.san)) + (e?.head ? '|' + e.head : ''))}"><span class="nb">${num(i)}${x ? SIGN[x.k] || '' : ''}</span><small>${own(i) ? '' : ' ход соперника'}${e?.head ? `${own(i) ? ' ' : ', '}${e.head.toLowerCase()}` : ''}</small></h2>${bad ? talkBad(x, e) : lines(e?.say || []) + p2(I.L)}<div id="dp"></div>${book}${x ? '' : wait()}${th}${planHtml(bad)}
       ${bad && x.own ? `<p class="eng" data-mute>Оценка для тебя: ${priceNow(x)}.</p>` : ''}
       ${x && x.spent !== null && x.spent !== undefined ? `<p class="eng" data-mute>${own(i) ? 'На ход ушло' : 'Соперник думал'} ${x.spent < 10 ? dec(x.spent) : Math.round(x.spent)} с, осталось ${clock(x.left)}.</p>` : ''}${x?.best ? `<div class="more" data-mute>${bad && x.own ? '<button class="link" data-c="mine">Попробовать свой ход</button>' : ''}<button class="link" data-c="ask">Спросить у ИИ</button></div>` : ''}`;
     talk.scrollTop = 0; ctls(); mark(); if (!mute) autoRead(talk); deeper(i);
@@ -69,7 +72,7 @@ export async function matchPage(view, id, mem) {
   function plain(m, x) { const u = m.from + m.to + (m.promotion || ''), L = ideas(m.before, u, { me: m.color === g.me, next: x?.rpv?.split(' ')[1], back: backOf(i - 1) }).slice(0, 2).map((y, n) => vary(y, i + n)); return { L, v: marksOf(L, u) }; }
   function planHtml(bad) { // при первой своей ошибке с этим планом, иначе только когда план сменился
     const p = bad ? own(i) && plan(ms[i - 1].before, g.me) : plan(fens[i], g.me); if (!p || (bad && J.slice(0, i - 1).some(x => x.own && 'blun mist inacc'.includes(x.k) && x.k && plan(x.m.before, g.me)?.[0] === p[0])) || (!bad && plan(fens[i - 1], g.me)?.[0] === p[0])) return '';
-    return `<section class="why plan"><h3 data-v="План в этой позиции">План: ${esc(p[0][0].toLowerCase() + p[0].slice(1))}</h3><p>${esc(p[1])}</p></section>`;
+    return `<section class="why plan"><h3 data-v="План в этой позиции">План: ${esc(p[0][0].toLowerCase() + p[0].slice(1))}</h3><p>${rich(p[1])}</p></section>`;
   }
   // живой расчёт к открытому ходу: угроза и другие хорошие ходы
   const DP = new Map(); let dq = 0;
@@ -114,17 +117,18 @@ export async function matchPage(view, id, mem) {
     $('#dl', talk).onclick = e => { const b = e.target.closest('[data-s]'); if (b) { clearTimeout(timer); put(+b.dataset.s); } };
     const go = () => { if (dead || !demo || n + 1 >= Q.length) return; put(n + 1); snd(Q[n].m.captured ? 'capture' : 'move'); timer = setTimeout(go, 900 + Q[n].t.length * 38); }; timer = setTimeout(go, 450);
   }
-  function branch(first, k = i, fen, hint) { // свободный разбор с этого места
+  function branch(first, k = i, fen, hint, resume) { // свободный разбор с этого места
     clearTimeout(timer); demo = null; hush(); const at = fen || fens[Math.max(0, k)], box = document.createElement('div'), hide = [talk, ctl, strip, $('#gr', view)]; hide.forEach(x => x.hidden = true); talk.after(box);
-    const x = explore(box, board, { fen: at, me: g.me, data, first, title: hint ? hint : k > 0 && !fen ? `После ${num(k)}` : 'Разбор позиции', onExit: () => { off = null; box.remove(); hide.forEach(x => x.hidden = false); i > 0 ? step() : intro(); mark(); } }); off = () => { x(); box.remove(); };
+    const x = explore(box, board, { fen: at, me: g.me, data, first, title: hint ? hint : k > 0 && !fen ? `После ${num(k)}` : 'Разбор позиции', where: { k, alt: !!fen, hint }, resume, back: i > 0 ? `К ходу ${num(i)}` : 'К партии', onExit: () => { off = null; box.remove(); hide.forEach(x => x.hidden = false); i > 0 ? step() : intro(); mark(); } }); off = () => { x(); box.remove(); };
   }
-  function to(k) { if (off) return; const n = Math.max(0, Math.min(N, k)); if (n < 1) { i = -1; clearTimeout(timer); intro(); mark(); return; } if (n === i + 1 || i < 0) snd(ms[n - 1].captured ? 'capture' : 'move'); i = n; step(); }
+  function to(k) { if (off) return; keep({ i: Math.max(0, Math.min(N, k)) }); const n = Math.max(0, Math.min(N, k)); if (n < 1) { i = -1; clearTimeout(timer); intro(); mark(); return; } if (n === i + 1 || i < 0) snd(ms[n - 1].captured ? 'capture' : 'move'); i = n; step(); }
   const act = { '-': () => to(i - 1), '+': () => to(i + 1), first: () => to(1), sum: () => to(0), key: () => { const k = J.findIndex((x, n) => n >= Math.max(0, i) && isKey(x)); to(k < 0 ? 0 : k + 1); }, x: () => branch(null), best: () => show('best'), punish: () => show('punish'), alt: n => show('alt', +n), mine: () => branch(null, i - 1, null, 'Сходи иначе, и я объясню, чем ход хорош или плох'), ask: askIt, back: () => step(), retry: () => { now(id); render(); } };
   view.firstElementChild.addEventListener('click', e => { const t = e.target.closest('[data-to]'); if (t && !off) return to(+t.dataset.to); const b = e.target.closest('.talk [data-c],.ctl [data-c]'); if (b && !off) act[b.dataset.c]?.(b.dataset.n); });
   const key = e => { if (off || e.target.closest?.('input')) return; if (e.key === 'ArrowLeft') to(i - 1); if (e.key === 'ArrowRight') to(i < 1 ? 1 : i + 1); }; addEventListener('keydown', key);
   const render = () => { if (dead || off || demo) return; i > 0 ? step() : intro(); graphIt(); };
   let last = 0; const un = onRun(() => { if (dead) return; if (!J && ready(id)) { if (!off) render(); else { take(); graphIt(); } return; } const t = Date.now(); if (J || t - last < 160) return; last = t; graphIt(); const b = $('.run .bar i', view), p = $('.run p', view); if (b) b.style.width = Math.round((R.cur === id ? R.frac : 0) * 100) + '%'; if (p) p.textContent = R.err || (R.cur === id && R.E ? `Движок разбирает партию: ${Math.round(R.frac * 100)}%` : 'Готовлю движок…'); if (R.err && !$('.run button', view) && !off) render(); });
+  const was = st(); if (was.i) i = Math.min(N, was.i); // вернулись на эту страницу: тот же ход и тот же разбор
   render(); if (!ready(id)) now(id);
-  theoryBook(g.me).then(async B => { T = theory(g, B); if (T) data = await load('openings', T.o); mute = true; if (!dead && !off) render(); mute = false; }).catch(() => { });
+  theoryBook(g.me).then(async B => { T = theory(g, B); if (T) data = await load('openings', T.o); A = await loadAlts(data); mute = true; if (!dead && !off) render(); mute = false; }).catch(() => { }).then(() => { const x = was.xp; if (x && !dead && !off) branch(null, x.k ?? i, x.alt ? x.fen : null, x.hint, x.path); });
   return () => { dead = true; un(); clearTimeout(timer); removeEventListener('keydown', key); off?.(); board.destroy(); };
 }

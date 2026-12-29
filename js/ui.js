@@ -3,13 +3,21 @@ export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// Текст для чтения: первая фраза крупнее, ходы и поля нажимаются и показываются на доске.
+const MOVE = /(\d+\.(?:\.\.)?\s?|\.\.\.)?((?:(Кр|[ФЛСК])[a-h]?[1-8]?x?|[a-h]x)?([a-h][1-8])(?:=[ФЛСК])?[+#]?)(?![\wа-яё-]|\d)/g;
+const link = t => esc(t).replace(MOVE, (all, no, mv, p, sq, i, s) => /[\wа-яА-ЯёЁ-]/.test(s[i - 1] || '') ? all : `<span class="t" data-sq="${sq}" data-pc="${p || ''}">${all}</span>`);
+export function rich(t) {
+  t = String(t ?? ''); const m = /^.{12,}?[а-яёa-h\d»)][.!?] (?=[А-ЯЁ«\d])/.exec(t); if (!m || t.length - m[0].length < 50) return link(t);
+  return `<span class="ld">${link(m[0].trimEnd())}</span> <span class="rs">${link(t.slice(m[0].length))}</span>`;
+}
+
 const paths = {
   today: '<path d="M4 6.5h16v13H4zM4 10.5h16M8 4v4M16 4v4"/><path d="m9 15 2 2 4-4"/>',
   openings: '<path d="M9 20h8M8 20c0-4 3-5 3-8H7l-1.5-2L9 6l1-2.5L12 5c4 .5 6 4 6 8 0 3-1 4-1 7"/>',
   endings: '<path d="M7 20h10M8.5 20 9 11h6l.5 9M7 11h10M12 11c-3 0-4-1.6-4-3.2C8 6 10 5.5 12 7c2-1.5 4-1 4 .8 0 1.600-1 3.200-4 3.200zM12 7V3M10.500 4.500h3"/>',
   progress: '<path d="M5 20v-6M12 20V4M19 20V10"/>',
   games: '<path d="M4 5h16v14H4zM8 5v14M4 9.700h16M4 14.300h16"/><path d="m11 16 3-5 2 2.500 3-5"/>',
-  back: '<path d="m15 5-7 7 7 7"/>', prev: '<path d="m15 5-7 7 7 7"/>', next: '<path d="m9 5 7 7-7 7"/>',
+  down: '<path d="m6 9 6 6 6-6"/>', back: '<path d="m15 5-7 7 7 7"/>', prev: '<path d="m15 5-7 7 7 7"/>', next: '<path d="m9 5 7 7-7 7"/>',
   first: '<path d="m18 5-7 7 7 7M7 5v14"/>', star: '<path d="m12 4 2.500 5.100 5.600.8-4 4 .9 5.600-5-2.700-5 2.700.9-5.600-4-4 5.600-.8z"/>',
   hint: '<path d="M9.500 17.500h5M10 20.500h4M12 3.500a6 6 0 0 0-3.600 10.800c.7.6 1.100 1.200 1.100 2.200h5c0-1 .4-1.600 1.100-2.200A6 6 0 0 0 12 3.500z"/>',
   voice: '<path d="M4 9.500v5h3.500l4.500 4v-13l-4.500 4z"/><path d="M15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>', branch: '<circle cx="6" cy="12" r="2"/><circle cx="18" cy="5" r="2"/><circle cx="18" cy="19" r="2"/><path d="M8 12h3c3 0 2-7 5-7M11 12c3 0 2 7 5 7"/>',
@@ -41,7 +49,7 @@ export function sheet(html, onClick) { // возвращает функцию з
   el.innerHTML = `<div class="scrim" data-x></div><div class="panel" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;
   el.hidden = false; $('.panel', el).focus();
   const close = () => { el.hidden = true; el.innerHTML = ''; el.onclick = null; removeEventListener('keydown', key); closeSheet = null; from?.focus?.(); };
-  const key = e => { if (e.key === 'Escape') { onClick?.(null, close); close(); } };
+  const key = e => { if (e.key === 'Escape') { onClick?.(null, close); close(); } if (e.key === 'Tab') { const f = $$('button:not(:disabled),a[href],input', el); if (!f.length) return; const a = f[0], z = f.at(-1), n = document.activeElement; if (e.shiftKey ? n === a || !f.includes(n) : n === z || !f.includes(n)) { e.preventDefault(); (e.shiftKey ? z : a).focus(); } } };
   addEventListener('keydown', key);
   el.onclick = e => { if (e.target.closest('[data-x]')) { onClick?.(null, close); close(); return; } const b = e.target.closest('[data-v]'); if (b) onClick?.(b.dataset.v, close); };
   return closeSheet = close;
