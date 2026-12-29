@@ -172,7 +172,7 @@ select{width:100%;min-height:48px;border-radius:12px;border:0;background:var(--p
 #toast{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:60;margin:auto;width:fit-content;max-width:420px;padding:12px 16px;border-radius:12px;background:var(--ink);color:var(--bg);opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none}#toast.on{opacity:1;transform:none}
 
 /* раскрытый складной телефон, планшет стоя */
-@media(min-width:600px) and (max-width:819px) and (min-height:700px){:root{--b:min(100vw,54dvh)}.wrap{padding-inline:24px}.talk,#pane.pad,.xp{padding-inline:24px!important}.xp .xbar{margin-inline:-24px}.tabs{margin-inline:24px}}
+@media(min-width:600px) and (max-width:819px) and (min-height:700px){:root{--b:min(100vw,50dvh)}.wrap{padding-inline:24px}.talk,#pane.pad,.xp{padding-inline:24px!important}.xp .xbar{margin-inline:-24px}.tabs{margin-inline:24px}}
 @media(max-height:700px) and (max-width:819px){:root{--b:min(100vw,46dvh)}}
 /* короткий экран (сложенный iPhone Duo, маленькие телефоны): больше места тексту */
 @media(max-height:700px){

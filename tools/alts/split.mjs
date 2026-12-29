@@ -1,0 +1,13 @@
+// ev*.json -> in/<дебют>-<n>.json по ~70 записей
+const ROOT=new URL('../../',import.meta.url).pathname;
+import fs from 'node:fs';import {Chess} from '../../app/vendor/chess.js';
+const L={K:'Кр',Q:'Ф',R:'Л',B:'С',N:'К'},ru=s=>s.replace(/O/g,'0').replace(/=([QRBN])/,(_,p)=>'='+L[p]).replace(/^[KQRBN]/,p=>L[p]);
+const line=(fen,pv,n)=>{const c=new Chess(fen),o=[];for(const u of pv.slice(0,n)){const no=c.moveNumber(),t=c.turn();let m;try{m=c.move({from:u.slice(0,2),to:u.slice(2,4),promotion:u[4]})}catch{break}o.push((t==='w'?no+'.':o.length?'':no+'...')+ru(m.san))}return o.join(' ')};
+const hist=h=>h.map((s,i)=>(i%2?'':(i/2+1)+'.')+ru(s)).join(' '),ev=x=>(x>0?'+':'')+(Math.max(-1500,Math.min(1500,x))/100).toFixed(1);
+const want=process.argv.slice(2),rd=(f,z)=>{try{return JSON.parse(fs.readFileSync(f))}catch{return z}},names=JSON.parse(fs.readFileSync(ROOT+'app/data/index.json')).openings;
+fs.mkdirSync('in',{recursive:true});fs.mkdirSync('out',{recursive:true});const map=rd('map.json',{}),files=[],dup=new Map(Object.entries(rd('dup.json',{})));let tot=0;
+for(const [no0,o] of names.entries()){if(!want.includes(o.id))continue;let i=(no0+1)*1000;const P=rd(`ev-${o.id}.json`,[]).sort((a,b)=>a.hist.join(' ')<b.hist.join(' ')?-1:1),R=[];for(const p of P){const own=['pirc','london','catalan'].includes(o.id);let extra=0;for(const m of p.M){i++;if(m.add&&!own&&(m.loss<100||extra++))continue;tot++;const key=p.k+m.san+(p.me?'':p.side);map[i]={o:p.o,k:p.k,san:m.san};if(!p.me&&dup.has(key)){map[i].same=dup.get(key);continue}if(!p.me)dup.set(key,i);
+  const no=(p.ply>>1)+1,pre=p.ply%2?no+'...':no+'.',kl=m.loss<40?'можно':m.loss<100?'слабее':m.loss<250?'ошибка':'зевок',d=new Chess(p.fen);d.move(m.san);
+  R.push({i,o:o.name,за:o.side==='white'?'белых':'чёрных',ходы:hist(p.hist)||'начало',fen:p.fen,ход:pre+ru(m.san),кто:p.me?'ты':'соперник',...(p.lo>=12&&p.f[m.san]>=1?{доля:Math.round(p.f[m.san])}:{}),класс:kl,было:ev(p.best),оценка:ev(m.cp),дальше:line(d.fen(),m.pv,6)||'партия окончена',книга:p.book.map(b=>pre+ru(b.m)+(b.q||'')+(b.n?': '+b.n:'')).join(' | '),лучший:line(p.fen,p.bestpv,3),факты:m.facts,_san:m.san,_pv:m.pv.slice(0,6),_hist:p.hist})}}
+ const n=Math.max(1,Math.round(R.length/70)),s=Math.ceil(R.length/n);for(let j=0;j<n;j++){const f=`${o.id}-${j+1}`;fs.writeFileSync(`in/${f}.json`,'[\n'+R.slice(j*s,(j+1)*s).map(x=>JSON.stringify(x)).join(',\n')+'\n]');files.push([f,Math.min(s,R.length-j*s)])}}
+fs.writeFileSync('map.json',JSON.stringify(map));fs.writeFileSync('dup.json',JSON.stringify(Object.fromEntries(dup)));console.log(files.map(x=>x.join(':')).join(' '),'\nфайлов',files.length,'записей',files.reduce((a,x)=>a+x[1],0),'всего ходов',tot);
